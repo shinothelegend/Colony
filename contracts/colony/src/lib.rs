@@ -61,6 +61,107 @@ fn w_strkey(env: &Env, member_id: u64) -> Result<[u8; codec::W_STRKEY_LEN], Erro
     }
 }
 
+pub const MAX_BATCH_JOIN: u32 = 50;
+pub const MAX_BATCH_DEPOSIT: u32 = 20;
+pub const MAX_BATCH_EXECUTE: u32 = 20;
+
+fn require_sponsor(env: &Env, sponsor: &Address) -> Result<(), Error> {
+    sponsor.require_auth();
+    if !storage::is_relayer(env, sponsor) {
+        return Err(Error::NotRelayer);
+    }
+    storage::bump_instance(env);
+    Ok(())
+}
+
+fn join_one(env: &Env, sponsor: &Address, signer: Signer) -> Result<u64, Error> {
+    auth::validate_signer(&signer)?;
+    let key = auth::signer_key(env, &signer);
+    if storage::signer_owner(env, &key).is_some() {
+        return Err(Error::SignerTaken);
+    }
+    let id = storage::next_id(env, &DataKey::NextMember)?;
+    let kind = auth::signer_kind(&signer);
+    storage::save_member(
+        env,
+        &Member {
+            id,
+            signer,
+            guardian: None,
+            nonce: 0,
+            joined_at: env.ledger().timestamp(),
+            joined_ledger: env.ledger().sequence(),
+            sponsor: sponsor.clone(),
+            envelope_count: 0,
+        },
+    );
+    storage::set_signer_owner(env, &key, id);
+    MemberJoined {
+        member_id: id,
+        sponsor: sponsor.clone(),
+        signer_kind: kind,
+    }
+    .publish(env);
+    Ok(id)
+}
+
+/// Caller has checked `from`'s auth and that `asset` is supported.
+fn deposit_one(
+    env: &Env,
+    from: &Address,
+    member_id: u64,
+    asset: &Address,
+    amount: i128,
+) -> Result<(), Error> {
+    positive(amount)?;
+    if !storage::has_member(env, member_id) {
+        return Err(Error::MemberNotFound);
+    }
+    let w = w_strkey(env, member_id)?;
+    let to = MuxedAddress::from_string(&String::from_bytes(env, &w));
+    token::TokenClient::new(env, asset).transfer(from, &to, &amount);
+    storage::credit(env, member_id, asset, amount)?;
+    storage::add_liability(env, asset, amount)?;
+    Deposited {
+        member_id,
+        asset: asset.clone(),
+        from: from.clone(),
+        amount,
+    }
+    .publish(env);
+    Ok(())
+}
+
+/// Caller has checked the relayer's auth. `sponsored`: the relayer is a registered sponsor, so the
+/// action counts against the signer's daily quota.
+fn execute_one(env: &Env, sponsored: bool, i: SignedIntent) -> Result<u64, Error> {
+    if env.ledger().sequence() > i.valid_until {
+        return Err(Error::IntentExpired);
+    }
+    let mut m = storage::member(env, i.signer)?;
+    if m.nonce != i.nonce {
+        return Err(Error::BadNonce);
+    }
+    let hash = auth::intent_hash(env, i.signer, i.account, i.nonce, i.valid_until, &i.action);
+    auth::verify(env, &m.signer, &hash, &i.signature)?;
+    m.nonce = m.nonce.checked_add(1).ok_or(Error::Overflow)?;
+    storage::save_member(env, &m);
+
+    if i.account != i.signer {
+        let ward = storage::member(env, i.account)?;
+        if ward.guardian != Some(i.signer) {
+            return Err(Error::NotGuardian);
+        }
+        if ops::owner_only(&i.action) {
+            return Err(Error::NotAuthorized);
+        }
+    }
+    if sponsored {
+        storage::charge_quota(env, i.signer)?;
+    }
+    ops::dispatch(env, i.account, i.action)
+}
+
 #[contractimpl]
 impl Colony {
     /// `relayer` is the first sponsor. `rp_id_hashes` are sha256(rpId) of the WebAuthn relying
@@ -126,39 +227,22 @@ impl Colony {
     /// Registers a new member with `signer` and returns their id. Only a sponsor relayer may call
     /// it, so the new member pays nothing and needs no Stellar account.
     pub fn join(env: Env, sponsor: Address, signer: Signer) -> Result<u64, Error> {
-        sponsor.require_auth();
-        if !storage::is_relayer(&env, &sponsor) {
-            return Err(Error::NotRelayer);
+        require_sponsor(&env, &sponsor)?;
+        join_one(&env, &sponsor, signer)
+    }
+
+    /// `join` for up to MAX_BATCH_JOIN members in one transaction: each still gets its own id and
+    /// `member_joined` event. Used by the seeder and by a busy relayer.
+    pub fn join_batch(env: Env, sponsor: Address, signers: Vec<Signer>) -> Result<Vec<u64>, Error> {
+        require_sponsor(&env, &sponsor)?;
+        if signers.is_empty() || signers.len() > MAX_BATCH_JOIN {
+            return Err(Error::BatchSize);
         }
-        auth::validate_signer(&signer)?;
-        let key = auth::signer_key(&env, &signer);
-        if storage::signer_owner(&env, &key).is_some() {
-            return Err(Error::SignerTaken);
+        let mut ids = Vec::new(&env);
+        for signer in signers.iter() {
+            ids.push_back(join_one(&env, &sponsor, signer)?);
         }
-        storage::bump_instance(&env);
-        let id = storage::next_id(&env, &DataKey::NextMember)?;
-        let kind = auth::signer_kind(&signer);
-        storage::save_member(
-            &env,
-            &Member {
-                id,
-                signer,
-                guardian: None,
-                nonce: 0,
-                joined_at: env.ledger().timestamp(),
-                joined_ledger: env.ledger().sequence(),
-                sponsor: sponsor.clone(),
-                envelope_count: 0,
-            },
-        );
-        storage::set_signer_owner(&env, &key, id);
-        MemberJoined {
-            member_id: id,
-            sponsor,
-            signer_kind: kind,
-        }
-        .publish(&env);
-        Ok(id)
+        Ok(ids)
     }
 
     /// Moves `amount` of `asset` from `from` into the colony, credited to `member_id`. The SAC
@@ -171,24 +255,27 @@ impl Colony {
         amount: i128,
     ) -> Result<(), Error> {
         from.require_auth();
-        positive(amount)?;
         storage::require_asset(&env, &asset)?;
-        if !storage::has_member(&env, member_id) {
-            return Err(Error::MemberNotFound);
+        storage::bump_instance(&env);
+        deposit_one(&env, &from, member_id, &asset, amount)
+    }
+
+    /// `deposit` to up to MAX_BATCH_DEPOSIT members: one SAC transfer to each member's W-address.
+    pub fn deposit_batch(
+        env: Env,
+        from: Address,
+        asset: Address,
+        items: Vec<DepositItem>,
+    ) -> Result<(), Error> {
+        from.require_auth();
+        storage::require_asset(&env, &asset)?;
+        if items.is_empty() || items.len() > MAX_BATCH_DEPOSIT {
+            return Err(Error::BatchSize);
         }
         storage::bump_instance(&env);
-        let w = w_strkey(&env, member_id)?;
-        let to = MuxedAddress::from_string(&String::from_bytes(&env, &w));
-        token::TokenClient::new(&env, &asset).transfer(&from, &to, &amount);
-        storage::credit(&env, member_id, &asset, amount)?;
-        storage::add_liability(&env, &asset, amount)?;
-        Deposited {
-            member_id,
-            asset,
-            from,
-            amount,
+        for item in items.iter() {
+            deposit_one(&env, &from, item.member_id, &asset, item.amount)?;
         }
-        .publish(&env);
         Ok(())
     }
 
@@ -247,32 +334,40 @@ impl Colony {
         signature: Signature,
     ) -> Result<u64, Error> {
         relayer.require_auth();
-        if env.ledger().sequence() > valid_until {
-            return Err(Error::IntentExpired);
-        }
-        let mut m = storage::member(&env, signer)?;
-        if m.nonce != nonce {
-            return Err(Error::BadNonce);
-        }
-        let hash = auth::intent_hash(&env, signer, account, nonce, valid_until, &action);
-        auth::verify(&env, &m.signer, &hash, &signature)?;
-        m.nonce = m.nonce.checked_add(1).ok_or(Error::Overflow)?;
-        storage::save_member(&env, &m);
-
-        if account != signer {
-            let ward = storage::member(&env, account)?;
-            if ward.guardian != Some(signer) {
-                return Err(Error::NotGuardian);
-            }
-            if ops::owner_only(&action) {
-                return Err(Error::NotAuthorized);
-            }
-        }
-        if storage::is_relayer(&env, &relayer) {
-            storage::charge_quota(&env, signer)?;
-        }
+        let sponsored = storage::is_relayer(&env, &relayer);
         storage::bump_instance(&env);
-        ops::dispatch(&env, account, action)
+        execute_one(
+            &env,
+            sponsored,
+            SignedIntent {
+                signer,
+                account,
+                nonce,
+                valid_until,
+                action,
+                signature,
+            },
+        )
+    }
+
+    /// Up to MAX_BATCH_EXECUTE signed intents, from any members, in one transaction. All succeed or
+    /// none do; the relayer simulates first and drops intents that would fail.
+    pub fn execute_batch(
+        env: Env,
+        relayer: Address,
+        intents: Vec<SignedIntent>,
+    ) -> Result<Vec<u64>, Error> {
+        relayer.require_auth();
+        if intents.is_empty() || intents.len() > MAX_BATCH_EXECUTE {
+            return Err(Error::BatchSize);
+        }
+        let sponsored = storage::is_relayer(&env, &relayer);
+        storage::bump_instance(&env);
+        let mut out = Vec::new(&env);
+        for intent in intents.iter() {
+            out.push_back(execute_one(&env, sponsored, intent)?);
+        }
+        Ok(out)
     }
 
     /// Pays a stream's accrued amount to its recipient. Anyone may call it.

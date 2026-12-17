@@ -195,3 +195,22 @@ pub struct Stats {
     /// Sum of member, envelope and escrow balances per asset, same order as `assets`.
     pub liabilities: soroban_sdk::Vec<i128>,
 }
+
+/// One intent in an `execute_batch`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SignedIntent {
+    pub signer: u64,
+    pub account: u64,
+    pub nonce: u64,
+    pub valid_until: u32,
+    pub action: Action,
+    pub signature: Signature,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DepositItem {
+    pub member_id: u64,
+    pub amount: i128,
+}

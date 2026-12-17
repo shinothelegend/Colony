@@ -31,4 +31,5 @@ pub enum Error {
     InvalidName = 25,
     InvalidSigner = 26,
     ContractIdUnavailable = 27,
+    BatchSize = 28,
 }

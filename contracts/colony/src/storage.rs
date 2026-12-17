@@ -43,7 +43,9 @@ pub enum DataKey {
 }
 
 pub fn bump_instance(env: &Env) {
-    env.storage().instance().extend_ttl(BUMP_THRESHOLD, EXTEND_TO);
+    env.storage()
+        .instance()
+        .extend_ttl(BUMP_THRESHOLD, EXTEND_TO);
 }
 
 fn put<V: IntoVal<Env, Val>>(env: &Env, key: &DataKey, val: &V) {
