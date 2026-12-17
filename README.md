@@ -58,7 +58,8 @@ npm run server                             # indexer + relayer API on http://loc
 npm run dev -w @colony/web                 # web app on http://localhost:5173 (proxies /api)
 
 npm run test:sdk                           # SDK unit tests (COLONY_LIVE=1 also checks intent hashes on-chain)
-node scripts/api-e2e.ts                    # join -> welcome deposit -> signed transfer + stream, over HTTP
+node scripts/api-e2e.ts                    # join -> welcome deposit -> transfer, stream, guardian, over HTTP
+node scripts/passkey-e2e.ts                # WebAuthn assertions as an authenticator makes them, incl. high-S
 node --env-file=.env apps/server/src/seed.ts --members 5000   # seeding (resumable)
 ```
 
