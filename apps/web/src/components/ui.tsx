@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { formatStroops } from "@sdk/format.ts";
 import { usePoll, useConfig, type Config, type Ev } from "../lib/api.ts";
 import { loadAccount, type Account } from "../lib/wallet.ts";
-import { Canopy } from "./Canopy.tsx";
+import { ForestWipe } from "./ForestWipe.tsx";
 
 export const short = (s: string, a = 6, b = 4) => (s.length > a + b + 1 ? `${s.slice(0, a)}…${b > 0 ? s.slice(-b) : ""}` : s);
 
@@ -179,6 +179,19 @@ export function Shell({ children }: { children: ReactNode }) {
     window.scrollTo(0, 0);
     setOverHero(loc.pathname === "/");
   }, [loc.pathname]);
+  // The active link's pill slides to wherever the current page's link is.
+  const links = useRef<HTMLElement>(null);
+  const [ind, setInd] = useState<{ x: number; w: number } | null>(null);
+  useEffect(() => {
+    const measure = () => {
+      const a = links.current?.querySelector<HTMLElement>("a.active");
+      setInd(a ? { x: a.offsetLeft, w: a.offsetWidth } : null);
+    };
+    measure();
+    document.fonts?.ready.then(measure);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [loc.pathname]);
   const cfg = useConfig();
   const live = health.data && !health.error;
   return (
@@ -190,7 +203,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <Logo />
             <span>Colony</span>
           </Link>
-          <nav className="nav-links" aria-label="Main">
+          <nav className="nav-links" aria-label="Main" ref={links}>
+            <i className="nav-ind" aria-hidden style={ind ? { width: ind.w, transform: `translateX(${ind.x}px)` } : { width: 0, opacity: 0 }} />
             <NavLink to="/hive">Hive</NavLink>
             <NavLink to="/app">Console</NavLink>
             <NavLink to="/payroll">Payroll</NavLink>
@@ -205,14 +219,14 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="mono">#{acct.memberId}</span>
               </Link>
             ) : (
-              <Link to="/join" className="btn btn-moss" style={{ minHeight: 40 }}>
+              <Link to="/join" className="btn btn-moss hide-sm" style={{ minHeight: 40 }}>
                 Open account
               </Link>
             )}
           </div>
         </div>
       </header>
-      {loc.pathname !== "/" && <Canopy />}
+      <ForestWipe />
       <main id="main" key={loc.pathname} className="page">
         {children}
       </main>
