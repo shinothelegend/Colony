@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { formatStroops } from "@sdk/format.ts";
 import { usePoll, useConfig, type Config, type Ev } from "../lib/api.ts";
 import { loadAccount, type Account } from "../lib/wallet.ts";
+import { Canopy } from "./Canopy.tsx";
 
 export const short = (s: string, a = 6, b = 4) => (s.length > a + b + 1 ? `${s.slice(0, a)}…${b > 0 ? s.slice(-b) : ""}` : s);
 
@@ -51,6 +52,58 @@ export function useNow(ms = 1000) {
   return now;
 }
 
+/** A ref that adds `in` to its element once it scrolls into view (for grow-in entrances). */
+export function useInView<T extends Element>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          el.classList.add("in");
+          io.disconnect();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return ref;
+}
+
+/**
+ * One observer for every grow-in element on the page; it is never torn down. It watches each
+ * element's parent, because a fully clipped element (clip-path) never counts as intersecting.
+ */
+let revealer: IntersectionObserver | null = null;
+const waiting = new Map<Element, Set<Element>>();
+function reveal(el: Element | null) {
+  const host = el?.parentElement;
+  if (!el || !host || el.classList.contains("in")) return;
+  revealer ??= new IntersectionObserver(
+    (es) => {
+      for (const e of es)
+        if (e.isIntersecting) {
+          waiting.get(e.target)?.forEach((c) => c.classList.add("in"));
+          waiting.delete(e.target);
+          revealer?.unobserve(e.target);
+        }
+    },
+    { threshold: 0, rootMargin: "0px 0px -12% 0px" },
+  );
+  const set = waiting.get(host) ?? new Set<Element>();
+  set.add(el);
+  waiting.set(host, set);
+  revealer.observe(host);
+}
+
+/** A callback ref: the element gets `in` when it first scrolls into view. */
+export function useReveal() {
+  return reveal;
+}
+
 /** A number that eases to its new value. */
 export function Count({ value, format = (n: number) => Math.round(n).toLocaleString("en-US") }: { value: number; format?: (n: number) => string }) {
   const [shown, setShown] = useState(value);
@@ -93,10 +146,16 @@ export function Money({ stroops, unit = "XLM", size = 48 }: { stroops: string | 
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="8" fill="#1E5B3E" />
-      <path d="M16 6l8.66 5v10L16 26l-8.66-5V11z" fill="none" stroke="#F5F1E8" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M16 12.5l3.03 1.75v3.5L16 19.5l-3.03-1.75v-3.5z" fill="#E8A13C" />
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="logo">
+      <defs>
+        <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2f8c55" />
+          <stop offset="1" stopColor="#0e3b24" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="9" fill="url(#logo-g)" />
+      <path d="M16 6l8.66 5v10L16 26l-8.66-5V11z" fill="none" stroke="#d6f09c" strokeWidth="2.2" strokeLinejoin="round" />
+      <path className="logo-leaf" d="M16 21c0-4 1-6.6 4.4-8.4-.4 3.6-1.8 6.4-4.4 8.4zm0 0c-.2-2.6-1.2-4.4-3.6-5.4.2 2.4 1.4 4.2 3.6 5.4z" fill="#8ccb5e" />
     </svg>
   );
 }
@@ -106,21 +165,26 @@ export function Shell({ children }: { children: ReactNode }) {
   const acct = useAccount();
   const loc = useLocation();
   const health = usePoll<{ ok: boolean; latestLedger: number; catchingUp: boolean }>("/api/health", 10_000);
+  const [overHero, setOverHero] = useState(false);
   useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 8);
+    const on = () => {
+      setScrolled(window.scrollY > 8);
+      setOverHero(window.location.pathname === "/" && window.scrollY < window.innerHeight * 1.2);
+    };
     on();
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, []);
   useEffect(() => {
     window.scrollTo(0, 0);
+    setOverHero(loc.pathname === "/");
   }, [loc.pathname]);
   const cfg = useConfig();
   const live = health.data && !health.error;
   return (
     <>
       <a href="#main" className="sr-skip" style={{ position: "absolute", left: -9999 }}>Skip to content</a>
-      <header className={`nav ${scrolled ? "scrolled" : ""}`}>
+      <header className={`nav ${scrolled ? "scrolled" : ""} ${overHero ? "over-hero" : ""}`}>
         <div className="wrap nav-in">
           <Link to="/" className="brand" aria-label="Colony home">
             <Logo />
@@ -148,6 +212,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
+      {loc.pathname !== "/" && <Canopy />}
       <main id="main" key={loc.pathname} className="page">
         {children}
       </main>
