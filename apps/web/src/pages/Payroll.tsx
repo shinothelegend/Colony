@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { parseAmount } from "@sdk/format.ts";
 import { StreamCan } from "../components/Art.tsx";
+import { PageHead } from "../components/Canopy.tsx";
 import { Modal, TxLink, useAccount, useNow, xlm } from "../components/ui.tsx";
 import { api, useConfig, useLive, usePoll, type MemberView, type StreamRow } from "../lib/api.ts";
 import { act, type Account, type Receipt } from "../lib/wallet.ts";
@@ -43,16 +44,18 @@ export function Payroll() {
 
   return (
     <div className="wrap console">
-      <div className="welcome rise">
-        <div>
-          <div className="eyebrow">Payroll</div>
-          <h1 className="h1" style={{ marginTop: 6 }}>Salaries that pay by the second</h1>
-          <p className="muted" style={{ margin: "8px 0 0", maxWidth: 640 }}>
-            A stream locks the salary in escrow inside the contract and releases it every second. The recipient can collect
-            any time; the payer can stop it and get the unearned rest back.
-          </p>
+      <PageHead>
+        <div className="welcome rise">
+          <div>
+            <div className="eyebrow">Payroll</div>
+            <h1 className="h1" style={{ marginTop: 6 }}>Salaries that pay by the second</h1>
+            <p className="muted" style={{ margin: "8px 0 0", maxWidth: 640 }}>
+              A stream locks the salary in escrow inside the contract and releases it every second. The recipient can collect
+              any time; the payer can stop it and get the unearned rest back.
+            </p>
+          </div>
         </div>
-      </div>
+      </PageHead>
 
       {acct ? <MyStreams acct={acct} now={now} /> : (
         <div className="card card-pad empty rise d1">

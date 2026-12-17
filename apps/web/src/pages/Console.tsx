@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Acorn, LeafEnvelope } from "../components/Art.tsx";
+import { PageHead } from "../components/Canopy.tsx";
 import { parseAmount } from "@sdk/format.ts";
 import type { ActionJson } from "@sdk/encode.ts";
 import { ago, Copy, describe, Modal, Money, short, TxLink, useAccount, xlm } from "../components/ui.tsx";
@@ -13,7 +14,8 @@ export const monthIndex = (d = new Date()) => d.getUTCFullYear() * 12 + d.getUTC
 
 export function NoAccount({ what }: { what: string }) {
   return (
-    <div className="wrap" style={{ paddingTop: 72 }}>
+    <div className="wrap" style={{ paddingTop: 40 }}>
+      <PageHead>
       <div className="card card-pad empty rise" style={{ maxWidth: 560, margin: "0 auto", padding: 48 }}>
         <Acorn size={88} className="art-bob" />
         <h1 className="h2" style={{ color: "var(--ink)" }}>No account in this browser</h1>
@@ -23,6 +25,7 @@ export function NoAccount({ what }: { what: string }) {
           <Link to="/hive" className="btn btn-ghost">Explore the hive</Link>
         </div>
       </div>
+      </PageHead>
     </div>
   );
 }
@@ -217,30 +220,32 @@ function ConsoleFor({ acct }: { acct: Account }) {
 
   return (
     <div className="wrap console">
-      <div className="welcome rise">
-        <div>
-          <div className="eyebrow" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            Member <span className="mono">#{acct.memberId}</span>
-            <span className={`badge ${acct.kind === "passkey" ? "badge-passkey" : "badge-demo"}`}>{acct.kind === "passkey" ? "Passkey" : "Demo key"}</span>
-            {view?.seeded && <span className="badge badge-seeded">Seeded</span>}
+      <PageHead>
+        <div className="welcome rise">
+          <div>
+            <div className="eyebrow" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              Member <span className="mono">#{acct.memberId}</span>
+              <span className={`badge ${acct.kind === "passkey" ? "badge-passkey" : "badge-demo"}`}>{acct.kind === "passkey" ? "Passkey" : "Demo key"}</span>
+              {view?.seeded && <span className="badge badge-seeded">Seeded</span>}
+            </div>
+            <h1 className="h1" style={{ marginTop: 6 }}>Welcome back</h1>
           </div>
-          <h1 className="h1" style={{ marginTop: 6 }}>Welcome back</h1>
+          {view && (
+            <div className="quota" title="Sponsored actions today (resets at 00:00 UTC)">
+              {view.quota.used}/{view.quota.perDay} free actions today
+              <div className="bar"><i style={{ width: `${Math.min(100, (100 * view.quota.used) / Math.max(1, view.quota.perDay))}%` }} /></div>
+            </div>
+          )}
         </div>
-        {view && (
-          <div className="quota" title="Sponsored actions today (resets at 00:00 UTC)">
-            {view.quota.used}/{view.quota.perDay} free actions today
-            <div className="bar"><i style={{ width: `${Math.min(100, (100 * view.quota.used) / Math.max(1, view.quota.perDay))}%` }} /></div>
-          </div>
-        )}
-      </div>
 
-      <div className="actions rise d1">
-        <button className="btn btn-ink" onClick={() => setDialog(open.send())}>↗ Send</button>
-        <button className="btn btn-pill" onClick={() => setDialog(open.envelope())}>＋ Envelope</button>
-        <Link className="btn btn-pill" to="/payroll">≋ Pay a salary</Link>
-        <button className="btn btn-pill" onClick={() => setDialog(open.withdraw())}>↧ Withdraw</button>
-        <button className="btn btn-pill" onClick={() => setDialog(open.guardian())}>⌂ Guardian</button>
-      </div>
+        <div className="actions rise d1">
+          <button className="btn btn-ink" onClick={() => setDialog(open.send())}>↗ Send</button>
+          <button className="btn btn-pill" onClick={() => setDialog(open.envelope())}>＋ Envelope</button>
+          <Link className="btn btn-pill" to="/payroll">≋ Pay a salary</Link>
+          <button className="btn btn-pill" onClick={() => setDialog(open.withdraw())}>↧ Withdraw</button>
+          <button className="btn btn-pill" onClick={() => setDialog(open.guardian())}>⌂ Guardian</button>
+        </div>
+      </PageHead>
 
       {receipt && (
         <div className="ok-box flash-in" role="status" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>

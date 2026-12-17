@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { PageHead } from "../components/Canopy.tsx";
 import { Hive, toCells, type Cell, type HiveHandle } from "../components/Hive.tsx";
 import { ago, Copy, describe, short, TxLink, xlm } from "../components/ui.tsx";
 import { useConfig, useLive, usePoll, type Ev, type MemberView, type Stats } from "../lib/api.ts";
@@ -32,6 +33,22 @@ export function HiveView() {
   };
 
   return (
+    <>
+    <div className="wrap">
+      <PageHead className="hive-zone">
+        <div className="welcome rise">
+          <div>
+            <div className="eyebrow">Every member, one contract</div>
+            <h1 className="h1" style={{ marginTop: 6 }}>The hive</h1>
+          </div>
+          <div className="hive-head-stats">
+            <span><b className="num">{stats.data ? Number(stats.data.members).toLocaleString("en-US") : "—"}</b>members</span>
+            <span><b className="num">{seeded.toLocaleString("en-US")}</b>seeded</span>
+            <span><b className="num">{(cells.length - seeded).toLocaleString("en-US")}</b>organic</span>
+          </div>
+        </div>
+      </PageHead>
+    </div>
     <div className="wrap hive-page">
       <div className="hive-stage rise">
         {hive.error && !hive.data ? (
@@ -106,6 +123,7 @@ export function HiveView() {
         )}
       </aside>
     </div>
+    </>
   );
 }
 

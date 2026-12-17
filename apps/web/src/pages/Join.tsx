@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { Sprout } from "../components/Art.tsx";
+import { PageHead } from "../components/Canopy.tsx";
 import { short, TxLink, useAccount, xlm } from "../components/ui.tsx";
 import { api, useConfig } from "../lib/api.ts";
 import {
@@ -68,7 +69,9 @@ export function Join() {
     });
 
   return (
-    <div className="wrap join">
+    <div className="wrap">
+      <PageHead className="join-zone">
+      <div className="join">
       <div>
         <div className="eyebrow rise">Open an account</div>
         <h1 className="h-display rise d1" style={{ fontSize: "clamp(40px, 5.6vw, 76px)" }}>
@@ -76,7 +79,7 @@ export function Join() {
             <>
               Welcome,
               <br />
-              member <span style={{ color: "var(--moss)" }}>#{joined.memberId}</span>.
+              member <span style={{ color: "var(--lime)" }}>#{joined.memberId}</span>.
             </>
           ) : (
             <>
@@ -177,6 +180,8 @@ export function Join() {
 
         {err && <div className="error-box" role="alert">{err}</div>}
       </div>
+      </div>
+      </PageHead>
     </div>
   );
 }
