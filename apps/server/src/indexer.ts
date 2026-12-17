@@ -150,10 +150,22 @@ export class Indexer extends EventEmitter {
     };
   }
 
-  /** Maintains the derived tables. */
+  /** Maintains the derived tables and running totals. */
   private apply(ev: IndexedEvent) {
     const d = ev.data as Record<string, string | number | bigint | boolean | null>;
     const s = (x: unknown) => String(x);
+    // Events arrive in ledger order, so one transaction's events are contiguous.
+    if (getMeta(this.db, "last_tx") !== ev.tx) {
+      setMeta(this.db, "last_tx", ev.tx);
+      setMeta(this.db, "tx_count", String(Number(getMeta(this.db, "tx_count") ?? 0) + 1));
+    }
+    if (ev.name === "transferred" || ev.name === "envelope_spent") {
+      setMeta(this.db, "moved", (BigInt(getMeta(this.db, "moved") ?? "0") + BigInt(s(d.amount))).toString());
+    }
+    if (["transferred", "deposited", "envelope_spent", "external_credited", "stream_ticked"].includes(ev.name)) {
+      const ids = [ev.m1, ev.name === "stream_ticked" ? s(d.to) : ev.m2].filter((x): x is string => x !== null);
+      for (const id of ids) this.db.prepare("UPDATE members SET last = ? WHERE id = ?").run(ev.ts, Number(id));
+    }
     switch (ev.name) {
       case "member_joined":
         this.db

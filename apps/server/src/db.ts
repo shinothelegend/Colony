@@ -71,7 +71,31 @@ export function openDb(path: string): Db {
       tx TEXT NOT NULL,
       ts INTEGER NOT NULL
     );
+
+    CREATE INDEX IF NOT EXISTS events_m1_only ON events(m1);
+    CREATE INDEX IF NOT EXISTS events_m2_only ON events(m2);
   `);
+  // Migrations for databases created by earlier versions.
+  const cols = (db.prepare("PRAGMA table_info(members)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("last")) {
+    db.exec("ALTER TABLE members ADD COLUMN last INTEGER");
+    db.exec(`
+      UPDATE members SET last = (
+        SELECT MAX(ts) FROM events e
+        WHERE e.name IN ('transferred','deposited','envelope_spent','external_credited','stream_ticked')
+          AND (e.m1 = CAST(members.id AS TEXT) OR e.m2 = CAST(members.id AS TEXT))
+      )`);
+  }
+  if (getMeta(db, "tx_count") === null) {
+    const n = db.prepare("SELECT COUNT(DISTINCT tx) AS n FROM events").get() as { n: number };
+    const moved = db
+      .prepare("SELECT COALESCE(SUM(CAST(json_extract(data, '$.amount') AS INTEGER)), 0) AS v FROM events WHERE name IN ('transferred', 'envelope_spent')")
+      .get() as { v: number };
+    const last = db.prepare("SELECT tx FROM events ORDER BY ledger DESC, id DESC LIMIT 1").get() as { tx: string } | undefined;
+    setMeta(db, "tx_count", String(n.n));
+    setMeta(db, "moved", String(moved.v));
+    setMeta(db, "last_tx", last?.tx ?? "");
+  }
   return db;
 }
 
