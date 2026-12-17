@@ -14,3 +14,8 @@ dist/
 spike/node_modules/
 scripts/node_modules/
 test_snapshots/
+*.sqlite
+*.sqlite-*
+.seed-state*.json
+server.log
+seed.log
