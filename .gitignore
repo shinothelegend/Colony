@@ -1,0 +1,16 @@
+# Rust's output directory
+target
+
+# Local settings
+.soroban
+.stellar
+node_modules/
+.env
+.env.*
+!.env.example
+.agents/
+dist/
+.stellar/
+spike/node_modules/
+scripts/node_modules/
+test_snapshots/
