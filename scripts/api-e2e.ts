@@ -72,6 +72,35 @@ try {
   console.log("forged intent refused:", (e as Error).message.slice(0, 80));
 }
 
+// Family account: A names B guardian; B signs a payment out of A's account with B's own key.
+const g = await act(a, joinA.memberId, { type: "setGuardian", guardian: joinB.memberId });
+console.log(`A named #${joinB.memberId} guardian  ${g.explorer}`);
+{
+  const m = await call<{ member: { nonce: string }; wards: string[] }>(`/api/members/${joinB.memberId}`);
+  const { latestLedger } = await call<{ latestLedger: number }>("/api/health");
+  const intent = {
+    signer: joinB.memberId,
+    account: joinA.memberId,
+    nonce: m.member.nonce,
+    validUntil: latestLedger + 60,
+    action: { type: "transfer", to: joinB.memberId, asset: TESTNET.assets.xlm, amount: "10000000", memo: "pocket money" } as ActionJson,
+  };
+  const h = intentHash(TESTNET.networkPassphrase, TESTNET.colonyId, intent);
+  const r = await call<{ explorer: string }>("/api/execute", {
+    intent: { ...intent, signature: { type: "ed25519", signature: toHex(b.sign(Buffer.from(h))) } },
+  });
+  console.log(`guardian moved 1 XLM out of A's account  ${r.explorer}`);
+  for (let i = 0; i < 20; i++) {
+    const w = await call<{ wards: string[] }>(`/api/members/${joinB.memberId}`);
+    if (w.wards.includes(joinA.memberId)) {
+      console.log(`indexer lists #${joinA.memberId} as #${joinB.memberId}'s ward`);
+      break;
+    }
+    if (i === 19) throw new Error("ward never indexed");
+    await new Promise((res) => setTimeout(res, 2000));
+  }
+}
+
 const mA = await call<{ balances: Record<string, string>; streams: unknown[]; activity: unknown[] }>(`/api/members/${joinA.memberId}`);
 console.log(`A balance ${mA.balances[TESTNET.assets.xlm]} stroops, ${mA.streams.length} stream(s), ${mA.activity.length} activity rows`);
 console.log("api e2e passed");
