@@ -131,6 +131,9 @@ export function Landing() {
       </section>
 
       <div className="landing-light">
+        <Fern className="fern fern-l" />
+        <Fern className="fern fern-r" flip />
+        <Fern className="fern fern-l2" />
         <section className="wrap split">
           <div className="card card-pad">
             <div className="row-head">
@@ -158,7 +161,7 @@ export function Landing() {
               })}
             </ul>
           </div>
-          <div className="card card-pad">
+          <div className="card card-pad chart-card">
             <div className="row-head">
               <h2 className="h2">Membership over time</h2>
               <span className="legend-mini">
@@ -169,6 +172,13 @@ export function Landing() {
             <p className="muted" style={{ fontSize: 14, margin: "12px 0 0" }}>
               Counted from <span className="mono">member_joined</span> events since the contract was deployed.
             </p>
+            {stats.data && (
+              <dl className="mini-stats">
+                <div><dt>Streams running</dt><dd className="num">{stats.data.streamsActive.toLocaleString("en-US")}</dd></div>
+                <div><dt>Moved between members</dt><dd className="num">{xlm(stats.data.movedInternally, 0)}<small> XLM</small></dd></div>
+                <div><dt>Transactions indexed</dt><dd className="num">{stats.data.transactions.toLocaleString("en-US")}</dd></div>
+              </dl>
+            )}
           </div>
         </section>
 
@@ -278,6 +288,31 @@ export function WAddress({ w }: { w: string }) {
   );
 }
 
+/** A fern frond: a curling stem with paired leaflets that shrink toward the tip. */
+function Fern({ className, flip }: { className: string; flip?: boolean }) {
+  const pts: string[] = [];
+  const N = 16;
+  for (let i = 0; i < N; i++) {
+    const t = i / N;
+    const x = 40 + t * 160 + Math.sin(t * 2.4) * 30;
+    const y = 460 - t * 420;
+    const len = 70 * (1 - t) + 12;
+    const a = -0.9 + t * 0.5;
+    for (const side of [-1, 1]) {
+      const ex = x + side * len * Math.cos(a * side), ey = y - len * Math.sin(0.5 + t * 0.4);
+      const mx = (x + ex) / 2, my = (y + ey) / 2;
+      const w = len * 0.22;
+      pts.push(`M${x.toFixed(0)} ${y.toFixed(0)} Q${(mx - w * 0.4).toFixed(0)} ${(my - w).toFixed(0)} ${ex.toFixed(0)} ${ey.toFixed(0)} Q${(mx + w * 0.4).toFixed(0)} ${(my + w).toFixed(0)} ${x.toFixed(0)} ${y.toFixed(0)}Z`);
+    }
+  }
+  return (
+    <svg className={className} viewBox="0 0 260 480" aria-hidden style={flip ? { scale: "-1 1" } : undefined}>
+      <path d="M40 470 C 60 360 120 260 150 160 S 200 50 196 40" fill="none" stroke="#3e9b5a" strokeWidth="4" strokeLinecap="round" />
+      <path d={pts.join("")} fill="#5db565" />
+    </svg>
+  );
+}
+
 function GrowthChart({ points }: { points: Growth["points"] }) {
   const W = 560, H = 220, P = 6;
   if (points.length < 2)
@@ -289,7 +324,8 @@ function GrowthChart({ points }: { points: Growth["points"] }) {
   const line = (k: "members" | "seeded") => points.map((p, i) => `${i ? "L" : "M"}${x(p.ts).toFixed(1)},${y(p[k]).toFixed(1)}`).join("");
   const area = `${line("members")}L${x(t1)},${H - P}L${x(t0)},${H - P}Z`;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label={`${max} members`}>
+    <div className="chart-wrap">
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${max} members`}>
       <defs>
         <linearGradient id="g-area" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor="#8CCB5E" stopOpacity="0.45" />
@@ -297,14 +333,13 @@ function GrowthChart({ points }: { points: Growth["points"] }) {
         </linearGradient>
       </defs>
       {[0.25, 0.5, 0.75].map((f) => (
-        <line key={f} x1={P} x2={W - P} y1={y(max * f)} y2={y(max * f)} stroke="rgba(14,42,27,.09)" strokeDasharray="3 5" />
+        <line key={f} x1={P} x2={W - P} y1={y(max * f)} y2={y(max * f)} stroke="rgba(14,42,27,.12)" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />
       ))}
       <path d={area} fill="url(#g-area)" />
-      <path d={line("members")} fill="none" stroke="#1F6B43" strokeWidth="4" className="draw" />
-      <path d={line("seeded")} fill="none" stroke="#8CCB5E" strokeWidth="1.75" className="draw" />
-      <text x={W - P} y={y(max) - 8 < 14 ? 14 : y(max) - 8} textAnchor="end" fontSize="13" fill="#0E2A1B" fontWeight="600">
-        {max.toLocaleString("en-US")}
-      </text>
+      <path d={line("members")} fill="none" stroke="#1F6B43" strokeWidth="4" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      <path d={line("seeded")} fill="none" stroke="#8CCB5E" strokeWidth="1.75" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
     </svg>
+    <span className="chart-max num">{max.toLocaleString("en-US")}</span>
+    </div>
   );
 }
