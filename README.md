@@ -17,10 +17,21 @@ Built for Stellar Hacks: Full Orbit on Protocol 30 testnet.
 
 - [x] Phase 0: muxed-address spike on testnet ([docs/spike.md](docs/spike.md))
 - [x] Phase 1: `colony` contract: registry, passkey and Ed25519 auth, sponsored relaying with an on-chain quota,
-      deposits, withdrawals, transfers, family accounts, envelopes, payroll streams. 52 Rust tests;
-      deployed and smoke-tested on testnet ([docs/contract.md](docs/contract.md), [docs/smoke-run.txt](docs/smoke-run.txt))
-- [ ] Relayer, indexer, seeding
-- [ ] Frontend
+      deposits, withdrawals, transfers, family accounts (guardians), envelopes, payroll streams, batch calls.
+      58 Rust tests; deployed and smoke-tested on testnet ([docs/contract.md](docs/contract.md), [docs/smoke-run.txt](docs/smoke-run.txt))
+- [x] Phase 2: shared TypeScript SDK, event indexer + sponsor relayer API, auto-credit of payments sent straight to a
+      W-address, and a seed script that onboarded 5,000 real members ([docs/server.md](docs/server.md))
+- [x] Phase 3: web app: live hive landing, passkey onboarding, console, payroll, hive explorer
+- [ ] Public deployment and demo video
+
+## Seeded members (disclosure)
+
+Most members on the testnet colony were onboarded by `apps/server/src/seed.ts`, not by people. They are real
+on-chain members: each joined through `join_batch`, holds testnet XLM deposited through `deposit_batch`, and signs
+its own transfers, envelope payments and salary streams with an Ed25519 key derived from a secret seed. Their
+sponsor is a separate account, [`GBKVCMEC…MIF3F`](https://stellar.expert/explorer/testnet/account/GBKVCMECQ43M5ETJ3I56ITLAWXKJCORLEQANFY2RBNUNQXOJN2OMIF3F),
+so anyone can tell them apart on-chain (`member.sponsor`). The web app shows the seeded/organic split on the landing
+page, in the hive legend and on every member panel, with a "Seeded" badge.
 
 ## How it works, briefly
 
@@ -35,15 +46,24 @@ Built for Stellar Hacks: Full Orbit on Protocol 30 testnet.
 
 ## Run it
 
-Prerequisites: Rust with the `wasm32v1-none` target, `stellar` CLI v30, Node 20+.
+Prerequisites: Rust with the `wasm32v1-none` target, `stellar` CLI v30, Node 24 (runs the TypeScript directly).
 
 ```sh
 cargo test -p colony                       # contract tests
 stellar contract build --package colony    # target/wasm32v1-none/release/colony.wasm
+npm install                                # workspaces: packages/sdk, apps/server, apps/web, scripts
 
-cd scripts && npm install
-COLONY_OPERATOR_SECRET=S... node smoke.mjs  # end-to-end run against testnet (needs the admin/relayer key)
+cp .env.example .env                       # fill in the operator (admin + relayer) secret, see below
+npm run server                             # indexer + relayer API on http://localhost:8787
+npm run dev -w @colony/web                 # web app on http://localhost:5173 (proxies /api)
+
+npm run test:sdk                           # SDK unit tests (COLONY_LIVE=1 also checks intent hashes on-chain)
+node scripts/api-e2e.ts                    # join -> welcome deposit -> signed transfer + stream, over HTTP
+node --env-file=.env apps/server/src/seed.ts --members 5000   # seeding (resumable)
 ```
+
+Passkeys: the contract only accepts WebAuthn assertions whose relying party hash is on its allow-list. The deployed
+colony allows `localhost`; a public host needs `set_rp` from the admin first.
 
 Deploying your own colony:
 
@@ -60,9 +80,12 @@ stellar contract deploy --wasm target/wasm32v1-none/release/colony.wasm \
 ## Layout
 
 ```
-contracts/colony   the bank (Soroban, SDK 30)
-contracts/spike    Phase 0 CAP-84 spike
-scripts/           smoke test (relayer-style client)
-spike/             W-strkey and event-decoding scripts
-docs/              spike findings, contract design, run logs
+contracts/colony     the bank (Soroban, SDK 30)
+contracts/spike      Phase 0 CAP-84 spike
+packages/sdk         intent/action encoding (matches the contract's XDR), RPC client, formatting
+apps/server          indexer (SQLite), sponsor relayer, HTTP + SSE API, seed script
+apps/web             React app: landing hive, onboarding, console, payroll, hive explorer
+scripts/             smoke test and HTTP end-to-end test
+spike/               W-strkey and event-decoding scripts
+docs/                spike findings, contract design, server notes, run logs
 ```
