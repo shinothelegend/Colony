@@ -1,0 +1,19 @@
+colony CBKAPBDFVAQOCIHTXXQHXUV6QX2AQ3FH73KWXDYXZULVTMEGL6DPOTUH
+members before: 8
+  join A                     -> 9  https://stellar.expert/explorer/testnet/tx/12735a8f637364b454690a107e361ad19468696217be3a12b822f06828685eb7
+  join B                     -> 10  https://stellar.expert/explorer/testnet/tx/7c8c9803b671bf8cfb40a2433d4d4485854692adf017cdac33f97042ee56b5f8
+  A's W-address              WBKAPBDFVAQOCIHTXXQHXUV6QX2AQ3FH73KWXDYXZULVTMEGL6DPOAAAAAAAAAAABF55C  (matches JS: true)
+  deposit 5 XLM -> A         -> null  https://stellar.expert/explorer/testnet/tx/c4118b891d85c14e2d6f1c03826c9807314749c49018dad98aab53711c3c5b77
+  A transfers 1 XLM to B     -> 0  https://stellar.expert/explorer/testnet/tx/6e8c49c8b9d89fa84a7a44d27e931545a20519ef309e569c5385988d8fda794f
+  A creates envelope         -> 0  https://stellar.expert/explorer/testnet/tx/8cceb23b306ec6fcef20b3e0a9ceaefe4e32473358e5cb27bdcec8bb43fb138d
+  A funds envelope 1.5       -> 0  https://stellar.expert/explorer/testnet/tx/32a45be76bafc3ec8b7a6652858dcf91ce54bd72c9e97cdc0322b740fc97f9ab
+  A spends 0.5 to B          -> 0  https://stellar.expert/explorer/testnet/tx/05ab119f75347ff25e518bae3845604f39e6b676b57f455520d9b9fe816e9dcd
+  A streams to B             -> 4  https://stellar.expert/explorer/testnet/tx/693056dc9c6be406b2118e5155ce79bb9bd3c5469236560fc779eddd84901f98
+  stream 4 after ~20s       accrued 100 stroops (ledger time 20s)
+  anyone ticks the stream    -> 125  https://stellar.expert/explorer/testnet/tx/64ab4b8d93ee07bbe5d633bf32f96afdc9ddbb640ce96b904eb23f82503fd4dc
+  A closes the stream        -> 0  https://stellar.expert/explorer/testnet/tx/dceabf6b8c02d8b16ee71b0c7d4c18dec37769daf8398f3bca711398e945150e
+balances: A 24999850 + envelope 10000000, B 15000150  (sum 50000000, deposited 50000000)
+members after: 10; owes 250000000 XLM-stroops, holds 250000000
+intent hashes checked locally: 6
+operator paid 0.5635 XLM in fees for 2 joins + 7 sponsored calls + 1 tick
+smoke test passed
