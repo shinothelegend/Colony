@@ -25,6 +25,8 @@ export function ForestHero({ members }: { members: number | null }) {
     if (!st || !cv || !w) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const scene = new ForestScene();
+    // Dev only: lets the screenshot QA read the scene canvas, which never reaches the DOM.
+    if (import.meta.env.DEV) (window as unknown as { __forest?: ForestScene }).__forest = scene;
     const glass = Glass.create(cv);
     if (!glass) {
       setNoGl(true);

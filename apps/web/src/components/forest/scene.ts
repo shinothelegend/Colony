@@ -71,9 +71,9 @@ export class ForestScene {
     this.canvas.height = Math.round(H * dpr);
     const narrow = W < 720;
     // Trees: the same seeds every time, sized to the screen.
-    const th = narrow ? Math.min(H * 0.42, W * 0.74) : Math.min(H * 0.74, W * 0.36);
+    const th = narrow ? Math.min(H * 0.46, W * 0.8) : Math.min(H * 0.84, W * 0.38);
     this.trees = [new Tree({ seed: 11, height: th, lean: 0.06 }, this.sprites), new Tree({ seed: 29, height: th * 0.97, lean: -0.07, speed: 0.95 }, this.sprites)];
-    const lx = narrow ? W * 0.03 : W * 0.12, rx = narrow ? W * 0.97 : W * 0.88;
+    const lx = narrow ? W * 0.04 : W * 0.075, rx = narrow ? W * 0.96 : W * 0.925;
     this.treeBase = [
       { x: lx, y: this.ground(lx) + 6, s: 1 },
       { x: rx, y: this.ground(rx) + 6, s: 1 },
@@ -142,6 +142,7 @@ export class ForestScene {
           g.lineTo(x + tw, y);
           g.closePath();
           g.fill();
+          g.fillRect(x - tw, y - th * 0.12, tw * 2, th * 0.12 + 6);
         } else {
           const cr = th * 0.42;
           g.beginPath();
@@ -149,7 +150,8 @@ export class ForestScene {
           g.arc(x - cr * 0.6, y - th * 0.55 + cr * 0.4, cr * 0.75, 0, Math.PI * 2);
           g.arc(x + cr * 0.6, y - th * 0.55 + cr * 0.4, cr * 0.8, 0, Math.PI * 2);
           g.fill();
-          g.fillRect(x - th * 0.03, y - th * 0.4, th * 0.06, th * 0.42);
+          // A skirt under the crowns, so neighbouring trees meet the hill without gaps.
+          g.fillRect(x - cr * 1.25, y - th * 0.3, cr * 2.5, th * 0.3 + 6);
         }
         x += Math.max(6, th * (0.35 + r() * 0.45));
       }

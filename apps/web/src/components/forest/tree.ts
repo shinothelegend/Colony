@@ -1,6 +1,9 @@
-// Procedural trees that grow from the ground and sway. Each tree is a tree of limbs: a curving
-// trunk, limbs that split two or three ways, and foliage clumps at the tips. Growth and sway are
-// both functions of time, so the same structure draws every frame of the intro and the idle loop.
+// Procedural trees that grow from the ground and sway. Each tree is a tree of limbs: a flared,
+// curving trunk, limbs that fork outward and turn up toward the light, and leafy masses at the
+// tips. Each mass is a little cauliflower of lobes, shaded as a lit volume (sunlit upper left,
+// deep underside) and cast-shadowing the masses below it, so the crown reads as many open,
+// rounded clumps with sky and branches showing between them rather than one flat blob.
+// Growth and sway are functions of time, so one structure draws the intro and the idle loop.
 
 export type Rng = () => number;
 
@@ -17,24 +20,29 @@ export function rng(seed: number): Rng {
 }
 
 export type Palette = "deep" | "teal" | "leaf" | "fern" | "lime";
-export const PALETTES: Record<Palette, [string, string, string]> = {
-  deep: ["#0c3420", "#155030", "#1f6b43"],
-  teal: ["#0f4a43", "#1b7466", "#2c9c86"],
-  leaf: ["#2a7438", "#3e9b5a", "#5db565"],
-  fern: ["#4a9f4c", "#7cc36e", "#9ed883"],
-  lime: ["#86c85a", "#b3df78", "#d6f09c"],
+/** Five-step ramps from the deepest shadow to the sunlit highlight. */
+export const PALETTES: Record<Palette, [string, string, string, string, string]> = {
+  deep: ["#082416", "#0e3622", "#164d30", "#21683f", "#3a8a52"],
+  teal: ["#08302b", "#0d4840", "#156657", "#238875", "#45ab92"],
+  leaf: ["#123f20", "#1e5e2e", "#2f7f3d", "#4fa352", "#80c76a"],
+  fern: ["#1b5226", "#2d7536", "#4b984a", "#78bd61", "#b0dd88"],
+  lime: ["#2c6a2a", "#4b8f3a", "#77b553", "#a7d670", "#dcf3a4"],
 };
+
+/** Mass sprites are S×S; the leafy mass spans ±HALF·S horizontally around the centre. */
+const S = 320;
+const HALF = 0.37;
 
 type Clump = {
   at: number; // position along the limb, 0..1
   side: number; // offset across the limb, in units of r
   along: number; // offset along the limb direction, in units of r
-  r: number;
+  r: number; // half-width of the mass
   sprite: number;
   back: boolean;
   t0: number;
-  spin: number;
   phase: number;
+  y?: number; // height in the still tree, for draw order
 };
 
 type Limb = {
@@ -47,79 +55,152 @@ type Limb = {
   t1: number;
   phase: number;
   at: number; // where on the parent it starts
+  bend: number; // how far the limb bows sideways, as a fraction of its length
   children: Limb[];
   clumps: Clump[];
 };
 
 export type TreeSpec = { seed: number; height: number; lean: number; speed?: number };
 
-export type Sprites = { canvases: HTMLCanvasElement[]; byPalette: Record<Palette, number[]> };
+export type Sprites = { canvases: HTMLCanvasElement[]; shadows: HTMLCanvasElement[]; byPalette: Record<Palette, number[]> };
 
-/** Pre-renders clumps of leaves for each palette: a soft mass with individually lit leaves on top. */
+/**
+ * Pre-renders leafy masses for each palette. A mass is a union of round lobes; every leaf is lit
+ * by the normal of the lobe it sits on blended with the normal of the whole dome, so each lobe
+ * bulges and the mass as a whole is lit from the upper left. Leaves poke past the outline.
+ */
 export function makeSprites(): Sprites {
   const r = rng(7);
   const canvases: HTMLCanvasElement[] = [];
+  const shadows: HTMLCanvasElement[] = [];
   const byPalette = {} as Record<Palette, number[]>;
+  const C = S / 2;
+  const light = (() => {
+    const v = [-0.5, -0.72, 0.55];
+    const n = Math.hypot(v[0], v[1], v[2]);
+    return v.map((x) => x / n);
+  })();
   for (const name of Object.keys(PALETTES) as Palette[]) {
     byPalette[name] = [];
-    const [dark, mid, light] = PALETTES[name];
+    const ramp = PALETTES[name];
     for (let v = 0; v < 3; v++) {
-      const S = 192;
+      // The outline: a dome of lobes, wider than tall, flatter underneath.
+      const rx = S * HALF, ry = S * 0.27;
+      const cy = C + S * 0.03;
+      const lobes: { x: number; y: number; r: number }[] = [];
+      const nl = 7 + Math.floor(r() * 4);
+      for (let i = 0; i < nl; i++) {
+        const a = -Math.PI + (i / (nl - 1)) * Math.PI + (r() - 0.5) * 0.35; // across the top arc
+        const lr = S * (0.12 + r() * 0.06);
+        lobes.push({ x: C + Math.cos(a) * (rx - lr * 0.95), y: cy + Math.sin(a) * (ry - lr * 0.9) * 0.95, r: lr });
+      }
+      for (let i = 0; i < 4; i++) lobes.push({ x: C + (r() - 0.5) * rx * 1.1, y: cy + (r() - 0.2) * ry * 0.5, r: S * (0.13 + r() * 0.05) });
+      const lobeAt = (x: number, y: number) => {
+        let best = -1, h = 0;
+        lobes.forEach((l, i) => {
+          const d = Math.hypot(x - l.x, y - l.y) / l.r;
+          const k = 1 - d * d;
+          if (k > h) { h = k; best = i; }
+        });
+        return best < 0 ? null : { l: lobes[best], h };
+      };
+      const shade = (x: number, y: number) => {
+        const hit = lobeAt(x, y);
+        if (!hit) return -1;
+        const { l } = hit;
+        const lx = (x - l.x) / l.r, ly = (y - l.y) / l.r;
+        const lz = Math.sqrt(Math.max(0, 1 - lx * lx - ly * ly));
+        const dx = (x - C) / rx, dy = (y - cy) / ry;
+        const dz = Math.sqrt(Math.max(0.05, 1 - dx * dx - dy * dy));
+        const n = [lx * 0.55 + dx * 0.45, ly * 0.55 + dy * 0.45, lz * 0.55 + dz * 0.45];
+        const nn = Math.hypot(n[0], n[1], n[2]) || 1;
+        let s = (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]) / nn;
+        s -= Math.max(0, dy) * 0.35; // the underside sits in its own shade
+        return s;
+      };
+
       const c = document.createElement("canvas");
       c.width = c.height = S;
       const g = c.getContext("2d")!;
-      const C = S / 2;
-      // Body: overlapping soft lobes so the outline is irregular. No dark rim, so neighbouring
-      // clumps merge into one crown instead of reading as separate balls.
-      for (let i = 0; i < 11; i++) {
-        const a = r() * Math.PI * 2, d = r() * 30;
-        const x = C + Math.cos(a) * d, y = C + Math.sin(a) * d * 0.85;
-        const rad = 34 + r() * 26;
-        const gr = g.createRadialGradient(x - rad * 0.25, y - rad * 0.3, rad * 0.05, x, y, rad);
-        gr.addColorStop(0, mid);
-        gr.addColorStop(0.6, dark);
-        gr.addColorStop(0.85, dark + "cc");
-        gr.addColorStop(1, dark + "00");
-        g.fillStyle = gr;
+      // Body: the deep colour fills the outline so gaps between leaves read as shadow, not sky.
+      g.fillStyle = ramp[1];
+      for (const l of lobes) {
         g.beginPath();
-        g.arc(x, y, rad, 0, Math.PI * 2);
+        g.arc(l.x, l.y, l.r * 0.93, 0, Math.PI * 2);
         g.fill();
       }
-      // Leaves: broad and overlapping, lit from the upper left, darker toward the lower right.
-      const n = 170;
-      for (let i = 0; i < n; i++) {
-        const a = r() * Math.PI * 2;
-        const d = Math.pow(r(), 0.65) * 74;
-        const x = C + Math.cos(a) * d, y = C + Math.sin(a) * d * 0.86;
-        const lit = (-(x - C) * 0.55 - (y - C) * 0.8) / 74 + (r() - 0.5) * 0.5;
-        const len = 7 + r() * 7, wid = len * (0.5 + r() * 0.2);
+      // A soft darker core low in the mass.
+      const core = g.createRadialGradient(C + rx * 0.2, cy + ry * 0.35, 0, C + rx * 0.2, cy + ry * 0.35, rx);
+      core.addColorStop(0, ramp[0] + "cc");
+      core.addColorStop(1, ramp[0] + "00");
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = core;
+      g.fillRect(0, 0, S, S);
+      g.globalCompositeOperation = "source-over";
+
+      // Leaves, darkest first so the lit ones sit on top.
+      const leaves: { x: number; y: number; s: number; a: number; len: number }[] = [];
+      for (let i = 0; i < 1500; i++) {
+        const x = C + (r() * 2 - 1) * rx * 1.08, y = cy + (r() * 2 - 1.15) * ry * 1.12;
+        let s = shade(x, y);
+        if (s < -0.9) {
+          // Just outside the outline: keep a few, so leaves break the silhouette.
+          const hit = lobes.some((l) => Math.hypot(x - l.x, y - l.y) < l.r * 1.12);
+          if (!hit || r() < 0.5) continue;
+          s = shade(x + (C - x) * 0.12, y + (cy - y) * 0.12);
+          if (s < -0.9) continue;
+        }
+        leaves.push({ x, y, s: s + (r() - 0.5) * 0.28, a: (r() - 0.5) * 2.4 + (x < C ? -0.5 : 0.5), len: S * (0.018 + r() * 0.016) });
+      }
+      leaves.sort((a, b) => a.s - b.s);
+      for (const lf of leaves) {
+        const k = Math.max(0, Math.min(4, Math.floor((lf.s + 0.35) * 3.4)));
+        g.fillStyle = ramp[k];
         g.save();
-        g.translate(x, y);
-        g.rotate(r() * Math.PI * 2);
-        g.fillStyle = lit > 0.45 ? light : lit > -0.15 ? mid : dark;
-        g.globalAlpha = 0.85 + r() * 0.15;
+        g.translate(lf.x, lf.y);
+        g.rotate(lf.a + Math.PI / 2);
+        const L = lf.len, Wd = L * 0.55;
         g.beginPath();
-        g.moveTo(-len, 0);
-        g.bezierCurveTo(-len * 0.4, -wid, len * 0.5, -wid * 0.9, len, 0);
-        g.bezierCurveTo(len * 0.5, wid * 0.9, -len * 0.4, wid, -len, 0);
+        g.moveTo(0, -L);
+        g.bezierCurveTo(Wd, -L * 0.45, Wd * 0.8, L * 0.5, 0, L);
+        g.bezierCurveTo(-Wd * 0.8, L * 0.5, -Wd, -L * 0.45, 0, -L);
         g.fill();
         g.restore();
       }
-      // A few sunlit specks.
-      g.globalAlpha = 0.6;
-      g.fillStyle = light;
-      for (let i = 0; i < 18; i++) {
-        const x = C - 40 + r() * 46, y = C - 46 + r() * 38;
+      // Sun flecks on the lit shoulder.
+      g.fillStyle = "#f2ffc8";
+      for (let i = 0; i < 40; i++) {
+        const x = C - rx * 0.9 + r() * rx * 1.1, y = cy - ry * 1.05 + r() * ry * 0.9;
+        if (shade(x, y) < 0.62) continue;
+        g.globalAlpha = 0.35 + r() * 0.4;
         g.beginPath();
-        g.ellipse(x, y, 2 + r() * 3, 1.5 + r() * 2, r() * 3, 0, Math.PI * 2);
+        g.ellipse(x, y, 1.5 + r() * 2.5, 1 + r() * 1.6, r() * 3, 0, Math.PI * 2);
         g.fill();
       }
+      g.globalAlpha = 1;
+
+      // The shadow this mass throws on what is behind it: its outline, blurred.
+      const sh = document.createElement("canvas");
+      sh.width = sh.height = S;
+      const sg = sh.getContext("2d")!;
+      sg.filter = "blur(9px)";
+      sg.fillStyle = "#03170c";
+      for (const l of lobes) {
+        sg.beginPath();
+        sg.arc(l.x, l.y, l.r, 0, Math.PI * 2);
+        sg.fill();
+      }
+
       byPalette[name].push(canvases.length);
       canvases.push(c);
+      shadows.push(sh);
     }
   }
-  return { canvases, byPalette };
+  return { canvases, shadows, byPalette };
 }
+
+/** Bark: shadowed side, body and the lit side facing the sun. Olive, so it sits in the greens. */
+const BARK = ["#1f2a14", "#3a4524", "#647038"];
 
 export class Tree {
   root: Limb;
@@ -132,12 +213,11 @@ export class Tree {
     this.sprites = sprites;
     this.height = spec.height;
     this.r = rng(spec.seed);
-    const H = spec.height;
     const speed = spec.speed ?? 1;
-    this.root = this.trunk(H, spec.lean, speed);
+    this.root = this.trunk(spec.height, spec.lean, speed);
     this.total = 0;
     this.walk(this.root, (l) => {
-      this.total = Math.max(this.total, l.t1, ...l.clumps.map((c) => c.t0 + 0.7));
+      this.total = Math.max(this.total, l.t1, ...l.clumps.map((c) => c.t0 + 0.8));
     });
     this.colour();
   }
@@ -148,96 +228,94 @@ export class Tree {
   }
 
   private limb(depth: number, len: number, w0: number, w1: number, rel: number, t0: number, at: number, speed: number): Limb {
-    const dur = (0.18 + len / this.height) * 1.25 / speed;
-    return { depth, rel, len, w0, w1, t0, t1: t0 + dur, phase: this.r() * Math.PI * 2, at, children: [], clumps: [] };
+    const dur = (0.2 + len / this.height) * 1.2 / speed;
+    const bend = depth === 0 ? 0 : (this.r() - 0.5) * 0.22;
+    return { depth, rel, len, w0, w1, t0, t1: t0 + dur, phase: this.r() * Math.PI * 2, at, bend, children: [], clumps: [] };
   }
 
-  /** A curving trunk of three segments, then the crown. */
+  /** A flared trunk of five gently curving segments, a low side limb, then three spreading limbs. */
   private trunk(H: number, lean: number, speed: number): Limb {
     const r = this.r;
-    const W = H * 0.068;
+    let w = H * 0.078;
     let t = 0;
-    const segs = [0.15, 0.13, 0.11];
-    let first: Limb | null = null, prev: Limb | null = null;
-    let w = W;
+    const segs = [0.1, 0.09, 0.08, 0.07, 0.06];
+    const all: Limb[] = [];
+    let abs = 0;
     segs.forEach((f, i) => {
-      const rel = i === 0 ? lean : (r() - 0.5) * 0.24 - lean * 0.6;
-      const seg = this.limb(0, H * f, w, w * 0.8, rel, t, 1, speed);
-      w *= 0.8;
-      t = seg.t1 - 0.04;
-      if (!first) first = seg;
-      if (prev) prev.children.push(seg);
-      prev = seg;
+      // An S-curve: lean out, then come back toward upright.
+      const rel = i === 0 ? lean : i < 3 ? lean * 0.35 + (r() - 0.5) * 0.08 : -lean * 0.55 + (r() - 0.5) * 0.08;
+      abs += rel;
+      const seg = this.limb(0, H * f, w, w * 0.88, rel, t, 1, speed);
+      w *= 0.88;
+      t = seg.t1 - 0.06;
+      if (all.length) all[all.length - 1].children.push(seg);
+      all.push(seg);
     });
-    const top = prev as unknown as Limb;
-    // A low side limb off the second segment, like the reference trees.
-    const mid = (first as unknown as Limb).children[0];
-    const side = Math.sign(lean || 1) * -1;
-    mid.children.push(this.crown(1, H * 0.15, mid.w0 * 0.48, side * (0.95 + r() * 0.2), mid.t0 + 0.2, 0.55, speed));
-    // The crown: three main limbs.
-    const spread = [-0.52, 0.02, 0.5];
-    for (const s of spread) {
-      top.children.push(this.crown(1, H * (0.17 + r() * 0.04), top.w1 * 0.68, s + (r() - 0.5) * 0.2, top.t1 - 0.05, 1, speed));
+    const top = all[all.length - 1];
+    const side = lean > 0 ? -1 : 1;
+    // A low limb reaching out toward the page, like the reference trees.
+    const mid = all[2];
+    mid.children.push(this.crown(1, H * 0.2, mid.w1 * 0.5, side * (1.05 + r() * 0.15), mid.t1 - 0.1, 0.85, abs * 0.5 + side * 1.1, speed, 3));
+    // The other side gets a shorter one higher up.
+    all[3].children.push(this.crown(1, H * 0.15, all[3].w1 * 0.45, -side * (0.95 + r() * 0.2), all[3].t1 - 0.05, 0.9, abs * 0.8 - side, speed, 2));
+    for (const s of [-0.72, -0.08, 0.66]) {
+      const a = s + (r() - 0.5) * 0.18;
+      top.children.push(this.crown(1, H * (0.2 + r() * 0.05), top.w1 * 0.72, a, top.t1 - 0.06, 1, abs + a, speed, 4));
     }
-    return first as unknown as Limb;
+    return all[0];
   }
 
-  private crown(depth: number, len: number, w: number, rel: number, t0: number, at: number, speed: number): Limb {
+  /** A limb that forks; `abs` is its angle from vertical, used to bend children up toward the light. */
+  private crown(depth: number, len: number, w: number, rel: number, t0: number, at: number, abs: number, speed: number, maxDepth: number): Limb {
     const r = this.r;
-    const l = this.limb(depth, len, w, w * 0.62, rel, t0, at, speed);
-    const maxDepth = 5;
-    if (depth >= maxDepth || len < this.height * 0.035) {
-      this.tip(l);
+    const l = this.limb(depth, len, w, w * 0.74, rel, t0, at, speed);
+    if (depth >= maxDepth || len < this.height * 0.045) {
+      this.mass(l, 1, 1, false);
+      if (r() < 0.55) this.mass(l, 0.55, 0.8, true);
       return l;
     }
-    const k = depth < 2 ? 2 + (r() < 0.45 ? 1 : 0) : 2;
+    const k = depth === 1 && r() < 0.4 ? 3 : 2;
     for (let i = 0; i < k; i++) {
-      const a = (i / (k - 1) - 0.5) * (0.85 + r() * 0.35) + (r() - 0.5) * 0.18;
-      l.children.push(this.crown(depth + 1, len * (0.7 + r() * 0.1), l.w1, a, l.t1 - 0.05, 1, speed));
+      let a = (i / (k - 1) - 0.5) * (0.95 + r() * 0.35) + (r() - 0.5) * 0.15;
+      a -= (abs + a) * 0.22; // phototropism: lean back toward upright
+      l.children.push(this.crown(depth + 1, len * (0.74 + r() * 0.1), l.w1 * (k === 3 ? 0.8 : 0.88), a, l.t1 - 0.06, 0.95 + r() * 0.05, abs + a, speed, maxDepth));
     }
-    if (depth >= 2 && r() < 0.6) {
-      const s = r() < 0.5 ? -1 : 1;
-      l.children.push(this.crown(depth + 2, len * 0.45, l.w0 * 0.45, s * (0.8 + r() * 0.3), l.t0 + (l.t1 - l.t0) * 0.5, 0.5, speed));
-    }
-    if (depth >= 3) this.foliage(l, 0.55, 0.85);
+    // Fill the crown: darker masses behind the branches, and smaller lit ones along the limbs.
+    if (depth >= 2 && r() < 0.75) this.mass(l, 0.7, 0.95, true);
+    if (depth >= 2 && r() < 0.6) this.mass(l, 0.55, 0.75, false);
     return l;
   }
 
-  private tip(l: Limb) {
-    const n = 2 + Math.floor(this.r() * 2);
-    for (let i = 0; i < n; i++) this.foliage(l, 1, 1.15);
-  }
-
-  private foliage(l: Limb, at: number, size: number) {
+  private mass(l: Limb, at: number, size: number, back: boolean) {
     const r = this.r;
     l.clumps.push({
       at,
-      side: (r() - 0.5) * 1.1,
-      along: (r() - 0.3) * 0.6,
-      r: this.height * (0.075 + r() * 0.04) * size,
+      side: (r() - 0.5) * 0.5,
+      along: back ? 0 : 0.15 + r() * 0.2,
+      r: this.height * (0.11 + r() * 0.05) * size,
       sprite: 0,
-      back: r() < 0.38,
-      t0: l.t1 - 0.12 + r() * 0.35,
-      spin: (r() - 0.5) * 1.2,
+      back,
+      t0: l.t1 - 0.15 + r() * 0.3,
       phase: r() * Math.PI * 2,
     });
   }
 
-  /** Colours clumps by where they sit in the grown, still tree: sunlit on top, deep underneath. */
+  /** Colours masses by where they sit in the grown tree: sunlit on top, deep underneath. */
   private colour() {
-    const pts: { c: Clump; y: number; x: number }[] = [];
-    this.layout(1e9, 0, (_l, c, x, y) => c && pts.push({ c, x, y }));
+    const pts: { c: Clump; y: number }[] = [];
+    this.layout(1e9, 0, (_l, c, _x, y) => c && pts.push({ c, y }));
     const ys = pts.map((p) => p.y);
     const lo = Math.min(...ys), hi = Math.max(...ys);
     const r = this.r;
     const pick = (name: Palette) => this.sprites.byPalette[name][Math.floor(r() * 3)];
     for (const p of pts) {
+      p.c.y = p.y;
       const h = 1 - (p.y - lo) / Math.max(1, hi - lo); // 1 = top
       let name: Palette;
-      if (p.c.back) name = r() < 0.35 ? "teal" : "deep";
-      else if (h > 0.72) name = r() < 0.55 ? "lime" : "fern";
-      else if (h > 0.4) name = r() < 0.2 ? "teal" : r() < 0.6 ? "fern" : "leaf";
-      else name = r() < 0.5 ? "leaf" : "deep";
+      if (p.c.back) name = r() < 0.4 ? "teal" : "deep";
+      else if (h > 0.7) name = r() < 0.55 ? "lime" : "fern";
+      else if (h > 0.38) name = r() < 0.18 ? "teal" : r() < 0.55 ? "fern" : "leaf";
+      else name = r() < 0.3 ? "teal" : r() < 0.6 ? "leaf" : "deep";
       p.c.sprite = pick(name);
     }
   }
@@ -257,8 +335,8 @@ export class Tree {
       if (t < l.t0) return;
       const g = Math.min(1, (t - l.t0) / (l.t1 - l.t0));
       const grow = 1 - Math.pow(1 - g, 3);
-      const sway = (0.006 * Math.pow(l.depth + 1, 1.15) * Math.sin(clock * 0.9 + l.phase) + gust * 0.004 * l.depth) * wind;
-      const a = a0 + l.rel * (0.55 + 0.45 * grow) + sway;
+      const sway = (0.005 * Math.pow(l.depth + 1, 1.1) * Math.sin(clock * 0.9 + l.phase) + gust * 0.004 * l.depth) * wind;
+      const a = a0 + l.rel * (0.5 + 0.5 * grow) + sway;
       const L = l.len * grow;
       const dx = Math.sin(a), dy = -Math.cos(a);
       const x2 = x + dx * L, y2 = y + dy * L;
@@ -266,14 +344,13 @@ export class Tree {
       f(l, null, x, y, a, x2, y2, l.w0, w1, grow);
       for (const c of l.clumps) {
         if (t < c.t0) continue;
-        const k = Math.min(1, (t - c.t0) / 0.7);
-        // easeOutBack: the clump overshoots a little as it bursts open.
+        const k = Math.min(1, (t - c.t0) / 0.8);
+        // easeOutBack: the mass overshoots a little as it bursts open.
         const s = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
         const px = x + dx * L * c.at, py = y + dy * L * c.at;
-        const nx = -dy, ny = dx;
-        const cx = px + nx * c.side * c.r + dx * c.along * c.r;
-        const cy = py + ny * c.side * c.r + dy * c.along * c.r + Math.sin(clock * 1.3 + c.phase) * 0.6 * wind;
-        f(l, c, cx, cy, a + c.spin, 0, 0, c.r * Math.max(0, s), 0, k);
+        const cx = px + c.side * c.r + dx * c.along * c.r;
+        const cy = py + dy * c.along * c.r * 0.6 + Math.sin(clock * 1.3 + c.phase) * 0.6 * wind;
+        f(l, c, cx, cy, 0, 0, 0, c.r * Math.max(0, s), 0, k);
       }
       for (const ch of l.children) {
         const px = x + dx * L * ch.at, py = y + dy * L * ch.at;
@@ -283,58 +360,115 @@ export class Tree {
     visit(this.root, 0, 0, 0);
   }
 
-  /** Draws the tree with its base at (bx, by). Back foliage, then wood, then front foliage. */
+  /** Draws the tree with its base at (bx, by): ground shadow, back masses, wood, front masses. */
   draw(g: CanvasRenderingContext2D, bx: number, by: number, scale: number, t: number, clock: number, wind = 1) {
-    const sp = this.sprites.canvases;
+    const { canvases: sp, shadows } = this.sprites;
     const wood: number[][] = [];
-    const back: number[][] = [];
-    const front: number[][] = [];
+    const back: [Clump, number, number, number][] = [];
+    const front: [Clump, number, number, number][] = [];
     this.layout(
       t,
       clock,
       (l, c, x, y, a, x2, y2, w0, w1) => {
-        if (c) (c.back ? back : front).push([c.sprite, x, y, a, w0]);
-        else wood.push([x, y, x2, y2, w0, w1, a, l.depth]);
+        if (c) (c.back ? back : front).push([c, x, y, w0]);
+        else wood.push([x, y, x2, y2, w0, w1, a, l.depth, l.bend]);
       },
       wind,
     );
     g.save();
     g.translate(bx, by);
     g.scale(scale, scale);
-    const clump = (q: number[]) => {
-      const [s, x, y, a, r] = q;
-      if (r < 0.5) return;
+
+    // A soft pool of shade on the ground once the crown has filled in.
+    const H = this.height;
+    const fill = Math.min(1, front.length / 10);
+    if (fill > 0) {
+      const sg = g.createRadialGradient(0, 0, 0, 0, 0, H * 0.42);
+      sg.addColorStop(0, `rgba(4,28,14,${0.3 * fill})`);
+      sg.addColorStop(1, "rgba(4,28,14,0)");
+      g.fillStyle = sg;
       g.save();
-      g.translate(x, y);
-      g.rotate(a);
-      g.drawImage(sp[s], -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
+      g.scale(1, 0.16);
+      g.beginPath();
+      g.arc(0, 0, H * 0.42, 0, Math.PI * 2);
+      g.fill();
       g.restore();
+    }
+
+    const D = 1 / HALF; // sprite size per unit of half-width
+    const mass = ([c, x, y, r]: [Clump, number, number, number], shadow: boolean) => {
+      if (r < 0.5) return;
+      const d = r * D;
+      if (shadow) {
+        g.globalAlpha = 0.45;
+        g.drawImage(shadows[c.sprite], x - d / 2 + r * 0.1, y - d / 2 + r * 0.22, d, d);
+        g.globalAlpha = 1;
+      }
+      g.drawImage(sp[c.sprite], x - d / 2, y - d / 2, d, d);
     };
-    back.forEach(clump);
-    // Bark: a shaded body and a lit stripe on the side facing the light (upper left).
-    for (const pass of [0, 1]) {
-      g.fillStyle = pass ? "#5c6b33" : "#2a361c";
-      for (const [x, y, x2, y2, w0, w1] of wood) {
+    back.sort((a, b) => b[0].y! - a[0].y!).forEach((m) => mass(m, false));
+
+    // Roots: the trunk flares into the ground.
+    const base = wood[0];
+    if (base) {
+      const w = base[4];
+      g.fillStyle = BARK[1];
+      g.beginPath();
+      g.moveTo(-w * 1.25, 2);
+      g.quadraticCurveTo(-w * 0.55, -w * 0.1, -w * 0.5, -w * 1.4);
+      g.lineTo(w * 0.5, -w * 1.4);
+      g.quadraticCurveTo(w * 0.6, -w * 0.1, w * 1.35, 2);
+      g.closePath();
+      g.fill();
+    }
+    // Limbs: tapered and gently bowed, with a dark edge away from the sun, the body, and a lit
+    // stripe toward it.
+    const N = 6;
+    for (const pass of [0, 1, 2]) {
+      g.fillStyle = BARK[pass];
+      const k = pass === 0 ? 1 : pass === 1 ? 0.72 : 0.26;
+      const o = pass === 0 ? 0 : pass === 1 ? -0.12 : -0.27;
+      for (const [x, y, x2, y2, w0, w1, , , bend] of wood) {
         const dx = x2 - x, dy = y2 - y;
         const L = Math.hypot(dx, dy) || 1;
-        const nx = -dy / L, ny = dx / L;
-        const k = pass ? 0.38 : 1;
-        const o0 = pass ? -w0 * 0.22 : 0, o1 = pass ? -w1 * 0.22 : 0;
+        const px = -dy / L, py = dx / L;
+        const cx = (x + x2) / 2 + px * bend * L, cy = (y + y2) / 2 + py * bend * L;
+        const left: number[] = [], right: number[] = [];
+        for (let i = 0; i <= N; i++) {
+          const u = i / N, v = 1 - u;
+          const qx = v * v * x + 2 * v * u * cx + u * u * x2;
+          const qy = v * v * y + 2 * v * u * cy + u * u * y2;
+          const tx = 2 * v * (cx - x) + 2 * u * (x2 - cx), ty = 2 * v * (cy - y) + 2 * u * (y2 - cy);
+          const tl = Math.hypot(tx, ty) || 1;
+          const nx = -ty / tl, ny = tx / tl;
+          const w = w0 + (w1 - w0) * u;
+          left.push(qx + nx * (w / 2 * k + w * o), qy + ny * (w / 2 * k + w * o));
+          right.push(qx - nx * (w / 2 * k - w * o), qy - ny * (w / 2 * k - w * o));
+        }
         g.beginPath();
-        g.moveTo(x + nx * (w0 / 2 * k + o0), y + ny * (w0 / 2 * k + o0));
-        g.lineTo(x2 + nx * (w1 / 2 * k + o1), y2 + ny * (w1 / 2 * k + o1));
-        g.lineTo(x2 - nx * (w1 / 2 * k - o1), y2 - ny * (w1 / 2 * k - o1));
-        g.lineTo(x - nx * (w0 / 2 * k - o0), y - ny * (w0 / 2 * k - o0));
+        g.moveTo(left[0], left[1]);
+        for (let i = 2; i < left.length; i += 2) g.lineTo(left[i], left[i + 1]);
+        for (let i = right.length - 2; i >= 0; i -= 2) g.lineTo(right[i], right[i + 1]);
         g.closePath();
         g.fill();
-        if (!pass) {
-          g.beginPath();
-          g.arc(x2, y2, w1 / 2, 0, Math.PI * 2);
-          g.fill();
-        }
+        g.beginPath();
+        g.arc((left[left.length - 2] + right[right.length - 2]) / 2, (left[left.length - 1] + right[right.length - 1]) / 2, (w1 / 2) * k, 0, Math.PI * 2);
+        g.fill();
       }
     }
-    front.forEach(clump);
+    // The crown shades the top of the trunk.
+    if (fill > 0 && wood.length > 4) {
+      const [, , , ty] = wood[4];
+      const sh = g.createLinearGradient(0, ty, 0, ty + H * 0.22);
+      sh.addColorStop(0, `rgba(6,26,12,${0.55 * fill})`);
+      sh.addColorStop(1, "rgba(6,26,12,0)");
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = sh;
+      g.fillRect(-H, ty - H * 0.4, H * 2, H * 0.62);
+      g.globalCompositeOperation = "source-over";
+    }
+    // Front masses from the bottom up, so the upper canopy casts its shade on the lower.
+    front.sort((a, b) => b[0].y! - a[0].y!).forEach((m) => mass(m, true));
     g.restore();
   }
 
@@ -342,13 +476,13 @@ export class Tree {
 
   /**
    * Draws the grown tree from a bitmap made once, bending it as a whole: the base stays put and the
-   * crown leans with the wind. A few hundred sprite draws a frame become one.
+   * crown leans with the wind. Dozens of sprite draws a frame become one.
    */
   drawGrown(g: CanvasRenderingContext2D, bx: number, by: number, scale: number, clock: number, wind: number, res: number, ease: number) {
     if (!this.cache || this.cache.res !== res) this.cache = this.bake(res);
     const { c, x0, y0, w, h } = this.cache;
     const gust = Math.sin(clock * 0.37) * 0.5 + Math.sin(clock * 0.91 + 1.3) * 0.3;
-    const bend = (0.016 * Math.sin(clock * 0.9) + 0.009 * gust) * wind * ease;
+    const bend = (0.014 * Math.sin(clock * 0.9) + 0.008 * gust) * wind * ease;
     g.save();
     g.translate(bx, by);
     g.scale(scale, scale);
@@ -358,9 +492,9 @@ export class Tree {
   }
 
   private bake(res: number) {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    let x0 = -this.height * 0.45, y0 = 0, x1 = this.height * 0.45, y1 = 8;
     this.layout(1e9, 0, (_l, c, x, y, _a, x2, y2, w0) => {
-      const r = c ? w0 * 1.8 : w0;
+      const r = c ? w0 * 1.45 : w0;
       for (const [px, py] of c ? [[x, y]] : [[x, y], [x2, y2]]) {
         x0 = Math.min(x0, px - r); x1 = Math.max(x1, px + r);
         y0 = Math.min(y0, py - r); y1 = Math.max(y1, py + r);
