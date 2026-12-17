@@ -238,6 +238,14 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
         )
         .all(id, ...MEMBER_EVENTS, id, ...MEMBER_EVENTS, n, n) as Parameters<typeof row>[0][]
     ).map(row);
+    // Members whose latest guardian_set names this member.
+    const latest = new Map<string, string | null>();
+    for (const r of db
+      .prepare("SELECT m1, json_extract(data, '$.guardian') AS g FROM events WHERE name = 'guardian_set' ORDER BY ledger, id")
+      .all() as { m1: string; g: string | number | null }[]) {
+      latest.set(r.m1, r.g === null ? null : String(r.g));
+    }
+    const wards = [...latest].filter(([, g]) => g === id).map(([w]) => w);
     const indexed = memberSql(n) as { sponsor: string } | undefined;
     return {
       member: m,
@@ -250,6 +258,7 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
       streams,
       quota: { used: quota[0], perDay: quota[1] },
       faucetUsed: Boolean(db.prepare("SELECT 1 FROM faucet WHERE member = ?").get(n)),
+      wards,
       activity,
     };
   }
