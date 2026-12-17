@@ -1,6 +1,7 @@
 #![cfg(test)]
 extern crate std;
 
+mod batch;
 mod envelopes;
 mod money;
 mod passkey;
