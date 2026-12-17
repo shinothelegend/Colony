@@ -141,8 +141,12 @@ async function signHash(a: Account, hash: Uint8Array): Promise<SignatureJson> {
 
 export type Receipt = { hash: string; ledger: number; result: unknown; explorer: string };
 
-/** Signs `action` for the account and has the relayer submit it. Fees are sponsored. */
-export async function act(a: Account, action: ActionJson): Promise<Receipt> {
+/**
+ * Signs `action` and has the relayer submit it. Fees are sponsored. `account` is the member acted
+ * for: the signer's own account, or a ward that named the signer as guardian. The nonce is always
+ * the signer's.
+ */
+export async function act(a: Account, action: ActionJson, account: string = a.memberId): Promise<Receipt> {
   const cfg = await getConfig();
   const [m, health] = await Promise.all([
     api<MemberView>(`/api/members/${a.memberId}`),
@@ -150,7 +154,7 @@ export async function act(a: Account, action: ActionJson): Promise<Receipt> {
   ]);
   const intent = {
     signer: a.memberId,
-    account: a.memberId,
+    account,
     nonce: m.member.nonce,
     validUntil: health.latestLedger + 120,
     action,

@@ -79,6 +79,8 @@ export type MemberView = {
   streams: { stream: StreamRow; now: string; accrued: string; claimable: string }[];
   quota: { used: number; perDay: number };
   faucetUsed: boolean;
+  /** Members that named this member their guardian. */
+  wards: string[];
   activity: Ev[];
 };
 
@@ -127,7 +129,8 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   if (!r.ok) {
     const e = j as { error?: string; code?: number };
     const msg = e.error ?? `HTTP ${r.status}`;
-    throw new ApiError(FRIENDLY[msg] ?? msg, r.status, e.code ?? null);
+    const plain = /Error\(Crypto/.test(msg) ? "The signature doesn't match this account's key." : FRIENDLY[msg] ?? msg;
+    throw new ApiError(plain, r.status, e.code ?? null);
   }
   return j as T;
 }
