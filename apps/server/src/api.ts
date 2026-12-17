@@ -9,7 +9,7 @@ import {
   type SignedIntentJson,
   type SignerJson,
 } from "../../../packages/sdk/src/index.ts";
-import { toJson, type Db } from "./db.ts";
+import { getMeta, toJson, type Db } from "./db.ts";
 import type { Env } from "./env.ts";
 import type { IndexedEvent, Indexer } from "./indexer.ts";
 import type { Relayer } from "./relayer.ts";
@@ -103,11 +103,11 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
       const seeded = seeder
         ? (db.prepare("SELECT COUNT(*) AS n FROM members WHERE sponsor = ?").get(seeder) as { n: number }).n
         : 0;
-      const txs = db.prepare("SELECT COUNT(DISTINCT tx) AS n FROM events").get() as { n: number };
-      const active = db.prepare("SELECT COUNT(*) AS n FROM streams WHERE status = 'active'").get() as { n: number };
-      const moved = db
-        .prepare("SELECT COALESCE(SUM(CAST(json_extract(data, '$.amount') AS INTEGER)), 0) AS v FROM events WHERE name IN ('transferred', 'envelope_spent')")
-        .get() as { v: number };
+      const txs = { n: Number(getMeta(db, "tx_count") ?? 0) };
+      const active = db
+        .prepare("SELECT COUNT(*) AS n FROM streams WHERE status = 'active' AND end_ts > ?")
+        .get(Math.floor(Date.now() / 1000)) as { n: number };
+      const moved = { v: getMeta(db, "moved") ?? "0" };
       return {
         contracts: 1,
         members: chainStats.members.toString(),
@@ -138,16 +138,13 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
     },
 
     /** Every member as a cell: [id, seeded 0/1, joined ts, last activity ts]. */
-    "GET /api/hive": async () => {
-      const members = db
-        .prepare(
-          `SELECT m.id, m.sponsor = ? AS seeded, m.ts,
-                  (SELECT MAX(ts) FROM events e WHERE e.name IN ('transferred','deposited','envelope_spent','external_credited') AND (e.m1 = CAST(m.id AS TEXT) OR e.m2 = CAST(m.id AS TEXT))) AS last
-           FROM members m ORDER BY m.id`,
-        )
-        .all(seeder ?? "") as { id: number; seeded: number; ts: number; last: number | null }[];
-      return { cells: members.map((m) => [m.id, m.seeded, m.ts, m.last ?? m.ts]) };
-    },
+    "GET /api/hive": () =>
+      cached("hive", 3_000, async () => {
+        const members = db
+          .prepare("SELECT id, sponsor = ? AS seeded, ts, COALESCE(last, ts) AS last FROM members ORDER BY id")
+          .all(seeder ?? "") as { id: number; seeded: number; ts: number; last: number }[];
+        return { cells: members.map((m) => [m.id, m.seeded, m.ts, m.last]) };
+      }),
 
     "GET /api/feed": async (_req, url) => {
       const n = Math.min(100, Number(url.searchParams.get("limit") ?? 30));
@@ -226,15 +223,20 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
     const ids = [...lists[0], ...lists[1]];
     const streams = await Promise.all(ids.map((s) => chain.view("stream", [u64(s)])));
     const placeholders = MEMBER_EVENTS.map(() => "?").join(",");
+    // Three indexed lookups instead of one OR across the whole table.
     const activity = (
       db
         .prepare(
-          `SELECT * FROM events WHERE
-             (name IN (${placeholders}) AND (m1 = ? OR m2 = ?))
-             OR (name LIKE 'stream_%' AND CAST(m1 AS INTEGER) IN (SELECT id FROM streams WHERE sender = ? OR recipient = ?))
-           ORDER BY ledger DESC, id DESC LIMIT 50`,
+          `SELECT * FROM (
+             SELECT * FROM events WHERE m1 = ? AND name IN (${placeholders})
+             UNION
+             SELECT * FROM events WHERE m2 = ? AND name IN (${placeholders})
+             UNION
+             SELECT * FROM events WHERE name LIKE 'stream_%' AND m1 IN
+               (SELECT CAST(id AS TEXT) FROM streams WHERE sender = ? UNION SELECT CAST(id AS TEXT) FROM streams WHERE recipient = ?)
+           ) ORDER BY ledger DESC, id DESC LIMIT 50`,
         )
-        .all(...MEMBER_EVENTS, id, id, n, n) as Parameters<typeof row>[0][]
+        .all(id, ...MEMBER_EVENTS, id, ...MEMBER_EVENTS, n, n) as Parameters<typeof row>[0][]
     ).map(row);
     const indexed = memberSql(n) as { sponsor: string } | undefined;
     return {
