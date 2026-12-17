@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { Acorn, LeafEnvelope } from "../components/Art.tsx";
 import { parseAmount } from "@sdk/format.ts";
 import type { ActionJson } from "@sdk/encode.ts";
 import { ago, Copy, describe, Modal, Money, short, TxLink, useAccount, xlm } from "../components/ui.tsx";
@@ -14,9 +15,7 @@ export function NoAccount({ what }: { what: string }) {
   return (
     <div className="wrap" style={{ paddingTop: 72 }}>
       <div className="card card-pad empty rise" style={{ maxWidth: 560, margin: "0 auto", padding: 48 }}>
-        <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden>
-          <path d="M16 3l11.26 6.5v13L16 29 4.74 22.5v-13z" fill="none" stroke="#141210" strokeOpacity=".25" strokeWidth="1.5" strokeDasharray="3 3" />
-        </svg>
+        <Acorn size={88} className="art-bob" />
         <h1 className="h2" style={{ color: "var(--ink)" }}>No account in this browser</h1>
         <p style={{ margin: 0 }}>Open an account or sign in with your passkey to see {what}.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
@@ -270,7 +269,7 @@ function ConsoleFor({ acct }: { acct: Account }) {
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
             Pay XLM to your W-address from any Stellar wallet. The colony credits it to you automatically.
           </p>
-          <div className="mono" style={{ wordBreak: "break-all", fontSize: 13, background: "var(--ivory)", padding: 12, borderRadius: 12 }}>
+          <div className="mono" style={{ wordBreak: "break-all", fontSize: 13, background: "var(--mist)", padding: 12, borderRadius: 12 }}>
             {view?.wAddress ?? "…"}
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -301,6 +300,7 @@ function ConsoleFor({ acct }: { acct: Account }) {
             <div className="skeleton" style={{ height: 120 }} />
           ) : view.envelopes.length === 0 ? (
             <div className="empty">
+              <LeafEnvelope size={72} className="art-bob" />
               <b style={{ color: "var(--ink)" }}>No envelopes yet</b>
               Set money aside for rent or groceries, with a monthly cap on spending.
             </div>
@@ -416,6 +416,7 @@ function Activity({ view, cfg, me }: { view: MemberView | null; cfg: Config | nu
   if (rows.length === 0)
     return (
       <div className="empty">
+        <Acorn size={72} className="art-bob" />
         <b style={{ color: "var(--ink)" }}>Nothing yet</b>
         Take the welcome deposit or share your W-address to get started.
       </div>

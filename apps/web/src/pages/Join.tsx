@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+import { Sprout } from "../components/Art.tsx";
 import { short, TxLink, useAccount, xlm } from "../components/ui.tsx";
 import { api, useConfig } from "../lib/api.ts";
 import {
@@ -145,10 +146,7 @@ export function Join() {
         {joined && (
           <>
             <div className="cell-born" aria-hidden>
-              <svg width="96" height="96" viewBox="0 0 32 32">
-                <path d="M16 3l11.26 6.5v13L16 29 4.74 22.5v-13z" fill="#1E5B3E" />
-                <path d="M16 10l5.2 3v6L16 22l-5.2-3v-6z" fill="#E8A13C" />
-              </svg>
+              <Sprout size={112} />
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <span className="badge badge-organic">Organic member</span>

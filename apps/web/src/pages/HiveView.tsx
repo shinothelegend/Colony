@@ -48,9 +48,9 @@ export function HiveView() {
           />
         )}
         <div className="hive-legend">
-          <span><i style={{ background: "#1E5B3E" }} />Seeded · {seeded.toLocaleString("en-US")}</span>
-          <span><i style={{ background: "#E8A13C" }} />Organic · {(cells.length - seeded).toLocaleString("en-US")}</span>
-          <span><i style={{ background: "#C4552F" }} />Money moving now</span>
+          <span><i style={{ background: "#1F6B43", opacity: 0.55 }} />Seeded · {seeded.toLocaleString("en-US")}</span>
+          <span><i style={{ background: "#7CC36E" }} />Organic · {(cells.length - seeded).toLocaleString("en-US")}</span>
+          <span><i style={{ background: "#2C9C86" }} />Money moving now</span>
         </div>
       </div>
       {tip && (

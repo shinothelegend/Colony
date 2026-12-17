@@ -27,10 +27,12 @@ function spiral(n: number): [number, number][] {
   return out;
 }
 
+// All greens: seeded members are moss at low opacity, organic members bright fern, and money
+// moving right now is teal.
 const COLORS = {
-  seeded: [30, 91, 62],
-  organic: [232, 161, 60],
-  hot: [196, 85, 47],
+  seeded: [31, 107, 67],
+  organic: [124, 195, 110],
+  hot: [44, 156, 134],
 };
 
 type Pulse = { idx: number; t0: number; color: number[] };
@@ -197,6 +199,21 @@ export function Hive({
       ctx.setTransform(g.dpr, 0, 0, g.dpr, 0, 0);
       const s = g.size;
 
+      // Idle: a patch of sunlight drifts slowly over the comb, lighting only the cells.
+      if (!reduced.current) {
+        const k = now / 1000;
+        const lx = g.w * (0.5 + 0.38 * Math.sin(k * 0.11)), ly = g.h * (0.5 + 0.34 * Math.cos(k * 0.083));
+        const lr = Math.max(g.w, g.h) * 0.42;
+        const sun = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+        sun.addColorStop(0, "rgba(214,240,156,0.55)");
+        sun.addColorStop(1, "rgba(214,240,156,0)");
+        ctx.save();
+        ctx.globalCompositeOperation = "source-atop";
+        ctx.fillStyle = sun;
+        ctx.fillRect(0, 0, g.w, g.h);
+        ctx.restore();
+      }
+
       // Pop-in for new members.
       for (const [i, t0] of born.current) {
         const t = (now - t0) / 900;
@@ -208,7 +225,7 @@ export function Hive({
         const k = reduced.current ? 1 : 1 + 1.6 * (1 - t) * (1 - t);
         ctx.beginPath();
         hexPath(ctx, x, y, s * 0.9 * k);
-        ctx.fillStyle = `rgba(196,85,47,${0.9 * (1 - t)})`;
+        ctx.fillStyle = `rgba(44,156,134,${0.9 * (1 - t)})`;
         ctx.fill();
       }
 
@@ -223,7 +240,7 @@ export function Hive({
         ctx.moveTo(x1, y1);
         ctx.quadraticCurveTo(mx, my, x2, y2);
         const fade = now - a.t0 > 900 ? 1 - (now - a.t0 - 900) / 500 : 1;
-        ctx.strokeStyle = `rgba(20,18,16,${0.22 * fade})`;
+        ctx.strokeStyle = `rgba(14,42,27,${0.25 * fade})`;
         ctx.lineWidth = 1;
         ctx.stroke();
         if (t < 1) {
@@ -232,7 +249,7 @@ export function Hive({
           const py = u * u * y1 + 2 * u * t * my + t * t * y2;
           ctx.beginPath();
           ctx.arc(px, py, Math.max(2.5, s * 0.55), 0, Math.PI * 2);
-          ctx.fillStyle = "#C4552F";
+          ctx.fillStyle = "#2C9C86";
           ctx.fill();
         }
       }
@@ -257,7 +274,7 @@ export function Hive({
       }
 
       // Hover and selection outlines.
-      for (const [idx, col] of [[hoverIdx.current, "rgba(20,18,16,0.85)"], [selected != null ? index.current.get(selected) ?? null : null, "#141210"]] as const) {
+      for (const [idx, col] of [[hoverIdx.current, "rgba(14,42,27,0.85)"], [selected != null ? index.current.get(selected) ?? null : null, "#0E2A1B"]] as const) {
         if (idx == null || idx >= coords.current.length) continue;
         const [x, y] = center(idx);
         ctx.beginPath();

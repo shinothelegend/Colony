@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { parseAmount } from "@sdk/format.ts";
+import { StreamCan } from "../components/Art.tsx";
 import { Modal, TxLink, useAccount, useNow, xlm } from "../components/ui.tsx";
 import { api, useConfig, useLive, usePoll, type MemberView, type StreamRow } from "../lib/api.ts";
 import { act, type Account, type Receipt } from "../lib/wallet.ts";
@@ -24,7 +25,7 @@ function Ticker({ stroops }: { stroops: bigint }) {
   return (
     <span className="ticker num">
       {full.slice(0, -4)}
-      <span style={{ color: "var(--terra)" }}>{full.slice(-4)}</span> <small>XLM</small>
+      <span style={{ color: "var(--moss-2)" }}>{full.slice(-4)}</span> <small>XLM</small>
     </span>
   );
 }
@@ -55,6 +56,7 @@ export function Payroll() {
 
       {acct ? <MyStreams acct={acct} now={now} /> : (
         <div className="card card-pad empty rise d1">
+          <StreamCan size={88} className="art-bob" />
           <b style={{ color: "var(--ink)" }}>Open an account to pay or receive a salary</b>
           <a className="btn btn-moss" href="/join">Open an account</a>
         </div>
