@@ -31,7 +31,19 @@ export function NoAccount({ what }: { what: string }) {
 type Field = { key: string; label: string; hint?: string; placeholder?: string; type?: "amount" | "member" | "text" | "address"; initial?: string };
 type Dialog = { title: string; fields: Field[]; submit: string; build: (v: Record<string, string>) => ActionJson; note?: string };
 
-export function ActionDialog({ acct, dialog, onClose, onDone }: { acct: Account; dialog: Dialog; onClose: () => void; onDone: (r: Receipt) => void }) {
+export function ActionDialog({
+  acct,
+  dialog,
+  onClose,
+  onDone,
+  account,
+}: {
+  acct: Account;
+  dialog: Dialog;
+  onClose: () => void;
+  onDone: (r: Receipt) => void;
+  account?: string;
+}) {
   const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(dialog.fields.map((f) => [f.key, f.initial ?? ""])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -44,7 +56,7 @@ export function ActionDialog({ acct, dialog, onClose, onDone }: { acct: Account;
         if (f.type === "amount") parseAmount(v[f.key] ?? "");
         if (f.type === "member" && !/^\d+$/.test(v[f.key] ?? "")) throw new Error(`${f.label}: enter a member number`);
       }
-      const r = await act(acct, dialog.build(v));
+      const r = await act(acct, dialog.build(v), account);
       onDone(r);
     } catch (e) {
       const m = (e as Error).message;
@@ -76,7 +88,8 @@ export function ActionDialog({ acct, dialog, onClose, onDone }: { acct: Account;
           {busy ? (acct.kind === "passkey" ? "Confirm with your passkey…" : "Signing and sending…") : dialog.submit}
         </button>
         <p className="hint" style={{ margin: 0, textAlign: "center" }}>
-          Signed {acct.kind === "passkey" ? "with your passkey" : "with this browser's demo key"} · network fee paid by the colony
+          {account && account !== acct.memberId ? `For #${account}, as their guardian · ` : ""}Signed{" "}
+          {acct.kind === "passkey" ? "with your passkey" : "with this browser's demo key"} · network fee paid by the colony
         </p>
       </form>
     </Modal>
@@ -93,6 +106,7 @@ function ConsoleFor({ acct }: { acct: Account }) {
   const cfg = useConfig();
   const m = usePoll<MemberView>(`/api/members/${acct.memberId}`, 6000);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [actingFor, setActingFor] = useState<string | undefined>(undefined);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [faucetBusy, setFaucetBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -335,7 +349,57 @@ function ConsoleFor({ acct }: { acct: Account }) {
         </button>
       </p>
 
-      {dialog && <ActionDialog acct={acct} dialog={dialog} onClose={() => setDialog(null)} onDone={done} />}
+      {view && view.wards.length > 0 && (
+        <div className="card card-pad rise">
+          <div className="row-head">
+            <h2 className="h2">Family accounts you look after</h2>
+            <span className="hint">they named you guardian</span>
+          </div>
+          <div className="env-list">
+            {view.wards.map((w) => (
+              <Ward key={w} id={w} cfg={cfg} onSend={() => {
+                setActingFor(w);
+                setDialog({ ...open.send(), title: `Send from #${w}`, fields: open.send().fields.map((f) => (f.key === "amount" ? { ...f, hint: undefined } : f)) });
+              }} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {dialog && (
+        <ActionDialog
+          acct={acct}
+          dialog={dialog}
+          account={actingFor}
+          onClose={() => {
+            setDialog(null);
+            setActingFor(undefined);
+          }}
+          onDone={(r) => {
+            setActingFor(undefined);
+            done(r);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Ward({ id, cfg, onSend }: { id: string; cfg: Config | null; onSend: () => void }) {
+  const w = usePoll<MemberView>(`/api/members/${id}`, 15000);
+  const bal = w.data && cfg ? w.data.balances[cfg.assets.xlm] ?? "0" : null;
+  return (
+    <div className="env">
+      <div>
+        <b className="mono">#{id}</b>
+        <div className="hint">{w.data ? `${w.data.envelopes.length} envelopes · ${w.data.streamsOut.length} streams out` : "loading…"}</div>
+      </div>
+      <div className="num" style={{ textAlign: "right", fontWeight: 600 }}>
+        {bal === null ? "—" : xlm(bal)} <span className="hint">XLM</span>
+      </div>
+      <div style={{ gridColumn: "1 / -1" }}>
+        <button className="btn btn-pill" onClick={onSend}>Send from #{id}</button>
+      </div>
     </div>
   );
 }
