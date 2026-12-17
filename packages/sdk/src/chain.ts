@@ -87,7 +87,20 @@ export class Chain {
 
   /** Simulates, signs with `kp` (the tx source, which may also authorize as itself), sends, waits. */
   invoke(kp: Keypair, method: string, args: xdr.ScVal[] = [], contractId?: string): Promise<Sent> {
-    return serialize(kp.publicKey(), () => this.invokeNow(kp, method, args, contractId));
+    return serialize(kp.publicKey(), async () => {
+      // A transaction that fails at apply changed nothing. The usual cause is a race: another
+      // transaction moved a counter (the next member or stream id) after we simulated, so our
+      // footprint no longer covers the key we write. Simulating again picks up the new state.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await this.invokeNow(kp, method, args, contractId);
+        } catch (e) {
+          const failed = e instanceof ColonyError && e.code === null && /^transaction FAILED/.test(e.message);
+          if (!failed || attempt >= 4) throw e;
+          await new Promise((r) => setTimeout(r, 500 * attempt));
+        }
+      }
+    });
   }
 
   private async invokeNow(kp: Keypair, method: string, args: xdr.ScVal[], contractId?: string): Promise<Sent> {
