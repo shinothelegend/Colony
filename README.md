@@ -12,6 +12,7 @@ Signing up deploys nothing, needs no seed phrase, and costs the customer no fees
 </p>
 
 <p align="center">
+  <a href="#demo-video">Demo video</a> ·
   <a href="#simple">Simple</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#the-contract">The contract</a> ·
@@ -25,6 +26,16 @@ Signing up deploys nothing, needs no seed phrase, and costs the customer no fees
 Built for **Stellar Hacks: Full Orbit**. It answers the "one contract, a million deposit addresses" prompt and takes
 it further: not only deposit addresses, but the whole account product (balances, budgets, salaries, family accounts,
 sponsored fees, passkey sign-in) on that one contract.
+
+## Demo video
+
+<p align="center"><a href="docs/demo/colony-demo.mp4"><img src="docs/images/demo-video.jpg" alt="Play the 6-minute Colony demo video" width="100%"></a></p>
+
+Six minutes, recorded live on testnet with real transactions: a passkey signup with no fee, a send with a note,
+a budget envelope whose monthly cap the contract enforces, a payment to a `W…` address from outside, a salary that
+an employee collects and the employer stops, and the hive. The only sped-up part is a 24-second wait for a credit,
+and the video says so. Members #5026 (passkey) and #5027 (demo key) were made in it, so every step can be checked on
+stellar.expert.
 
 ## Simple
 
