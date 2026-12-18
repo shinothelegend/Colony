@@ -64,9 +64,9 @@ deposit addresses without per-user contracts, and their users, who get passkey s
 
 | Live on testnet now | |
 |---|---|
-| Members | **5,017** (5,000 seeded and disclosed, 17 joined on their own) |
+| Members | **5,019** (5,000 seeded and disclosed, 19 joined on their own) |
 | Contracts deployed | **1**, whatever the member count |
-| Salary streams opened | **40** |
+| Salary streams opened | **41** |
 | Fees to onboard a member | ~0.16 XLM, paid by the sponsor (batched seeding, deposit included) |
 | Contract tests | **58**, all passing (`cargo test -p colony`) |
 
@@ -237,7 +237,8 @@ an indexer can filter by member.
 
 ## Verify it on-chain
 
-Member #5017 was created through the web app for this README. Its whole life is on testnet:
+Members #5017 (demo key) and #5018 (a real passkey, Windows Hello) were created through the web app. Their
+activity, and an outside payment to a `W…` address, are on testnet:
 
 | What | Transaction |
 |---|---|
@@ -247,6 +248,8 @@ Member #5017 was created through the web app for this README. Its whole life is 
 | Pays member #27 from the envelope | [`7bbb3b85…`](https://stellar.expert/explorer/testnet/tx/7bbb3b853874539248529c81216f997a47a9929e9f777252f11a156d43be2768) |
 | Sends 1 XLM to member #4614 with a note | [`a9161d01…`](https://stellar.expert/explorer/testnet/tx/a9161d011d0ab864d006aa4048621c314f3dc60ecd3667f4e9f24e1cf47b464e) |
 | Opens a 2-month salary stream to member #4573 | [`08a8b64b…`](https://stellar.expert/explorer/testnet/tx/08a8b64b9eff709918b3c19d2ae96e0b21fa5a6ff187e5b58628ddf6d3f4d2d4) |
+| Joins as member #5018 with a passkey, sponsor pays | [`a6575078…`](https://stellar.expert/explorer/testnet/tx/a65750780293953a227de07c9973e9151c8cbd714d5863b36d210191c448cd57) |
+| #5018 sends 1 XLM to #5017, signed with that passkey | [`bcd98a7f…`](https://stellar.expert/explorer/testnet/tx/bcd98a7f2fdf0b1769b36e5b0da4acc323ad12f0ba92661aec08cc9fa0ae319b) |
 | A wallet pays member #9's `W…` address directly… | [`2daa112c…`](https://stellar.expert/explorer/testnet/tx/2daa112c316926dde703cfe2b67f7e4c453061add389ca4260c679ac7d29de9a) |
 | …and the colony credits member #9 from the event | [`f8072b25…`](https://stellar.expert/explorer/testnet/tx/f8072b25190ed32521dfdf9c96d8235d41151270256ff07b5eaca71fe553a9fe) |
 
@@ -324,7 +327,7 @@ Then set `COLONY_ID` and `COLONY_START_LEDGER` in `.env`. To allow passkeys on a
 
 ## What's real, and what isn't
 
-- **Seeded members.** 5,000 of the 5,017 members were onboarded by [`apps/server/src/seed.ts`](apps/server/src/seed.ts),
+- **Seeded members.** 5,000 of the 5,019 members were onboarded by [`apps/server/src/seed.ts`](apps/server/src/seed.ts),
   not by people. They are real on-chain members: each joined through `join_batch`, holds testnet XLM, and signs
   its own transfers, envelope payments and salary streams. Their sponsor is a separate account,
   [`GBKVCMEC…MIF3F`](https://stellar.expert/explorer/testnet/account/GBKVCMECQ43M5ETJ3I56ITLAWXKJCORLEQANFY2RBNUNQXOJN2OMIF3F),
