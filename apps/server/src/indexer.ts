@@ -58,6 +58,7 @@ export class Indexer extends EventEmitter {
   }
 
   async run() {
+    await this.checkHistory();
     while (!this.stopped) {
       try {
         const n = await this.step();
@@ -71,6 +72,26 @@ export class Indexer extends EventEmitter {
 
   stop() {
     this.stopped = true;
+  }
+
+  /**
+   * RPC keeps about seven days of events. A fresh index (no cursor yet) has to start inside that window,
+   * or the colony's early history is gone for good; say so plainly instead of retrying forever.
+   */
+  private async checkHistory() {
+    if (getMeta(this.db, "cursor")) return;
+    try {
+      const h = await this.server.getHealth();
+      const oldest = (h as { oldestLedger?: number }).oldestLedger ?? 0;
+      if (this.env.startLedger < oldest) {
+        console.error(
+          `[indexer] RPC history starts at ledger ${oldest}, after the colony's deploy ledger ${this.env.startLedger}. ` +
+            `A fresh index would miss early events: copy an existing colony.sqlite to COLONY_DB (docs/deploy.md).`,
+        );
+      }
+    } catch (e) {
+      console.error("[indexer] health check failed:", (e as Error).message);
+    }
   }
 
   /** Fetches and stores one page. Returns how many events it got. */

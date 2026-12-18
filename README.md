@@ -22,6 +22,7 @@ Built for Stellar Hacks: Full Orbit on Protocol 30 testnet.
 - [x] Phase 2: shared TypeScript SDK, event indexer + sponsor relayer API, auto-credit of payments sent straight to a
       W-address, and a seed script that onboarded 5,000 real members ([docs/server.md](docs/server.md))
 - [x] Phase 3: web app: live hive landing, passkey onboarding, console, payroll, hive explorer
+- [x] Deployment config: website on Vercel, server on Render ([docs/deploy.md](docs/deploy.md))
 - [ ] Public deployment and demo video
 
 ## Seeded members (disclosure)
@@ -77,6 +78,13 @@ stellar contract deploy --wasm target/wasm32v1-none/release/colony.wasm \
   --quota_per_day 100 \
   --rp_id_hashes '["49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d9763"]'  # sha256("localhost")
 ```
+
+## Deploy
+
+The website goes on Vercel (`vercel.json`). The server goes on Render (`render.yaml`), because it runs nonstop
+and keeps its index on disk. Set `VITE_API_URL` on Vercel to the server's URL, then allow the site's hostname for
+passkeys with `npm run set-rp -- <hostname>`. The full steps, and the testnet RPC history window to watch out
+for, are in [docs/deploy.md](docs/deploy.md).
 
 ## Layout
 

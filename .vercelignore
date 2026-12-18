@@ -1,0 +1,17 @@
+# Only the web app and the SDK it imports are needed to build the site. Never upload secrets or data.
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+.seed-state*.json
+*.log
+target/
+node_modules/
+.agents/
+.claude/
+.stellar/
+.soroban/
+contracts/
+spike/
+docs/spike-*.json

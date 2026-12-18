@@ -1,0 +1,28 @@
+# Render blueprint for the Colony server (indexer + sponsor relayer + API). The website is on Vercel.
+# The server runs nonstop and keeps its index in SQLite, so it needs a paid instance with a disk:
+# a free instance sleeps when idle and loses its files on every deploy.
+services:
+  - type: web
+    name: colony-api
+    runtime: node
+    plan: starter
+    region: oregon
+    buildCommand: npm ci --omit=dev --workspace @colony/server --workspace @colony/sdk
+    startCommand: node apps/server/src/main.ts
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: colony-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: COLONY_DB
+        value: /var/data/colony.sqlite
+      # Admin + sponsor relayer secret (S...). Entered in the Render dashboard, never committed.
+      - key: COLONY_OPERATOR_SECRET
+        sync: false
+      # Public key of the account that sponsored the seeded members (the disclosure). Not a secret.
+      - key: COLONY_SEEDER_PUBLIC
+        value: GBKVCMECQ43M5ETJ3I56ITLAWXKJCORLEQANFY2RBNUNQXOJN2OMIF3F

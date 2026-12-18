@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "server": "node --env-file-if-exists=.env apps/server/src/main.ts",
     "seed": "node --env-file-if-exists=.env apps/server/src/seed.ts",
+    "set-rp": "node --env-file-if-exists=.env apps/server/src/set-rp.ts",
     "smoke": "node --env-file-if-exists=.env scripts/smoke.mjs",
     "test:sdk": "node --test packages/sdk/src/*.test.ts"
   },

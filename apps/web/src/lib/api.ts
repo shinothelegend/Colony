@@ -114,8 +114,14 @@ const FRIENDLY: Record<string, string> = {
   InvalidName: "Names are 1 to 32 characters.",
 };
 
+/**
+ * Where the Colony server lives. Empty in development (Vite proxies /api to localhost:8787); in a
+ * deployed build it is the server's origin, e.g. https://colony-api.onrender.com, set at build time.
+ */
+export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+
 export async function api<T>(path: string, body?: unknown): Promise<T> {
-  const r = await fetch(path, {
+  const r = await fetch(API_BASE + path, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -169,7 +175,7 @@ let source: EventSource | null = null;
 
 function ensureSource() {
   if (source) return;
-  source = new EventSource("/api/live");
+  source = new EventSource(`${API_BASE}/api/live`);
   source.onmessage = (m) => {
     try {
       const e = JSON.parse(m.data) as Ev;

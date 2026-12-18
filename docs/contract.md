@@ -3,7 +3,7 @@
 One Soroban contract is the whole bank. Testnet: `CBKAPBDFVAQOCIHTXXQHXUV6QX2AQ3FH73KWXDYXZULVTMEGL6DPOTUH`
 (upgraded in place with `upgrade`, so the id never changes).
 
-Source: `contracts/colony/src/`. Tests: `cargo test -p colony` (52 tests).
+Source: `contracts/colony/src/`. Tests: `cargo test -p colony` (58 tests).
 
 ## Identity: a member is a number, presented as a W-address
 
