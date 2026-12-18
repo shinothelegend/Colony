@@ -12,6 +12,7 @@ Signing up deploys nothing, needs no seed phrase, and costs the customer no fees
 </p>
 
 <p align="center">
+  <a href="https://youtu.be/O6xQ-elXm8w"><b>▶ Demo video</b></a> ·
   <a href="#simple">Simple</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#the-contract">The contract</a> ·
@@ -25,6 +26,9 @@ Signing up deploys nothing, needs no seed phrase, and costs the customer no fees
 Built for **Stellar Hacks: Full Orbit**. It answers the "one contract, a million deposit addresses" prompt and takes
 it further: not only deposit addresses, but the whole account product (balances, budgets, salaries, family accounts,
 sponsored fees, passkey sign-in) on that one contract.
+
+**▶ [Watch the 6-minute demo](https://youtu.be/O6xQ-elXm8w)**, recorded live on testnet: a passkey signup, a send, an
+envelope cap enforced on-chain, a payment to a `W…` address from outside, a salary stream, and the hive.
 
 ## Simple
 
