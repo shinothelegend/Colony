@@ -12,6 +12,7 @@ Signing up deploys nothing, needs no seed phrase, and costs the customer no fees
 </p>
 
 <p align="center">
+  <a href="#simple">Simple</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#the-contract">The contract</a> ·
   <a href="#verify-it-on-chain">Verify on-chain</a> ·
@@ -24,6 +25,25 @@ Signing up deploys nothing, needs no seed phrase, and costs the customer no fees
 Built for **Stellar Hacks: Full Orbit**. It answers the "one contract, a million deposit addresses" prompt and takes
 it further: not only deposit addresses, but the whole account product (balances, budgets, salaries, family accounts,
 sponsored fees, passkey sign-in) on that one contract.
+
+## Simple
+
+**Colony is a bank that lives inside one program on the Stellar blockchain.**
+
+- **One building, many customers.** Most crypto apps give every user a separate account on the blockchain, and each
+  one costs money to create and keep. Colony is one bank building with one vault. When you join you don't get a new
+  vault, you get a customer number, like #5017. A million customers is still one building.
+- **Your own address, like a bank account number.** Your customer number comes with its own address. Anyone can send
+  money to it from any Stellar wallet: it lands in the shared vault, written down under your number.
+- **No recovery phrase, no fees.** You sign up with your phone's fingerprint or face unlock (a passkey). There are no
+  12 secret words to write down. Every action costs the network a tiny fee, and Colony pays it for you.
+- **What you can do:** keep a balance, send money to any member with a note, set money aside in envelopes with a
+  monthly limit ("Groceries: 40 a month"), pay someone a salary that grows every second, and let a family member be
+  your guardian.
+- **Everything is checkable.** The bank's rules are code on the blockchain, so anyone can look up every member,
+  balance and payment on a public explorer.
+- **It's a test.** It runs on Stellar's test network, where the money isn't real. 5,000 of the members were created
+  by a script to show it working at scale, and they are labelled "Seeded".
 
 ## Why
 
