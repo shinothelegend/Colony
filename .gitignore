@@ -23,3 +23,7 @@ seed.log
 # Research notes and reports (local only)
 research_notes/
 reports/
+
+# go-live.ps1: logs and the pointer gist id
+logs/
+.colony-pointer

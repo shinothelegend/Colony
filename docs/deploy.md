@@ -10,6 +10,8 @@ Two pieces go online. The contract is already on testnet and does not move.
 The website calls the server directly at `VITE_API_URL`. The server already answers cross-origin requests,
 including the live event stream (`/api/live`).
 
+No card for Render? Run the server on your own PC instead: see [Free option](#free-option-your-pc-and-a-cloudflare-tunnel).
+
 ## 1. Server on Render
 
 1. In Render: **New → Blueprint**, then pick this repository. Render reads `render.yaml`. It creates `colony-api`
@@ -58,3 +60,29 @@ still does.
 - **Join → Create a passkey and join** works on the production domain. You get a member number, the fee shows
   0.00, and the welcome deposit arrives.
 - A transaction link opens on stellar.expert and shows the colony contract.
+
+## Free option: your PC and a Cloudflare tunnel
+
+The server runs on your PC, and a free Cloudflare quick tunnel gives it a public `https://….trycloudflare.com`
+address. No account or card is needed. The site only works while the PC is on and the script is running.
+
+A quick tunnel gets a new address every time it starts, so the website doesn't build one in. The script writes the
+current address to a private GitHub gist, and the website reads that gist when a page loads.
+
+1. Install cloudflared (`winget install --id Cloudflare.cloudflared`) and log in to the GitHub CLI (`gh auth login`).
+2. From the repo root, with `.env` filled in:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\go-live.ps1
+   ```
+
+   It starts the server, opens the tunnel, writes the address to the gist (created on the first run; its id is
+   kept in `.colony-pointer`) and prints the gist's raw URL. It restarts the server or the tunnel if either stops,
+   and keeps the PC awake. Leave the window open; Ctrl+C stops everything. Logs go to `logs/`.
+3. In Vercel, set `VITE_API_POINTER` to the gist's raw URL (instead of `VITE_API_URL`), then deploy as in step 2
+   above.
+4. Allow passkeys on the Vercel hostname as in step 3 above.
+
+The server ends each live-event response after it sends events, or after 20 seconds without any. The browser
+reconnects on its own and the server replays anything newer than the last event it saw. Cloudflare's tunnel holds
+an open stream back until it ends, so short responses are what get through.

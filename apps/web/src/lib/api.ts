@@ -115,13 +115,34 @@ const FRIENDLY: Record<string, string> = {
 };
 
 /**
- * Where the Colony server lives. Empty in development (Vite proxies /api to localhost:8787); in a
- * deployed build it is the server's origin, e.g. https://colony-api.onrender.com, set at build time.
+ * Where the Colony server lives:
+ * - VITE_API_URL: its origin, fixed at build time (e.g. a Render service);
+ * - VITE_API_POINTER: a URL whose text is that origin, read once when the page loads. Used when the server sits
+ *   behind a tunnel whose address changes on restart: the operator updates the pointer, no rebuild needed;
+ * - neither (development): same origin, and Vite proxies /api to localhost:8787.
  */
-export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+const trim = (u: string) => u.trim().replace(/\/+$/, "");
+let base: Promise<string> | null = null;
+function apiBase(): Promise<string> {
+  if (base) return base;
+  const fixed = import.meta.env.VITE_API_URL;
+  const pointer = import.meta.env.VITE_API_POINTER;
+  base = fixed
+    ? Promise.resolve(trim(fixed))
+    : pointer
+      ? fetch(`${pointer}${pointer.includes("?") ? "&" : "?"}t=${Date.now()}`, { cache: "no-store" })
+          .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+          .then(trim)
+          .catch(() => {
+            base = null; // try again on the next call
+            throw new ApiError("Couldn't find the Colony server's address. Try again in a moment.", 0, null);
+          })
+      : Promise.resolve("");
+  return base;
+}
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
-  const r = await fetch(API_BASE + path, {
+  const r = await fetch((await apiBase()) + path, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -173,9 +194,17 @@ type Listener = (e: Ev) => void;
 const listeners = new Set<Listener>();
 let source: EventSource | null = null;
 
-function ensureSource() {
-  if (source) return;
-  source = new EventSource(`${API_BASE}/api/live`);
+let connecting = false;
+async function ensureSource() {
+  if (source || connecting) return;
+  connecting = true;
+  try {
+    source = new EventSource(`${await apiBase()}/api/live`);
+  } catch {
+    return; // polling still keeps every page current
+  } finally {
+    connecting = false;
+  }
   source.onmessage = (m) => {
     try {
       const e = JSON.parse(m.data) as Ev;
@@ -191,7 +220,7 @@ export function useLive(fn: Listener) {
   const ref = useRef(fn);
   ref.current = fn;
   useEffect(() => {
-    ensureSource();
+    void ensureSource();
     const l: Listener = (e) => ref.current(e);
     listeners.add(l);
     return () => {
