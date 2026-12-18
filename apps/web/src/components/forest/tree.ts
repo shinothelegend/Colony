@@ -408,18 +408,22 @@ export class Tree {
     };
     back.sort((a, b) => b[0].y! - a[0].y!).forEach((m) => mass(m, false));
 
+    // The silhouette of all the wood, so the crown's shade can be kept to the bark. (This tree is drawn
+    // straight onto the opaque scene while it grows, so a composite mode can't confine the shade.)
+    const woodShape = new Path2D();
     // Roots: the trunk flares into the ground.
     const base = wood[0];
     if (base) {
       const w = base[4];
+      const roots = new Path2D();
+      roots.moveTo(-w * 1.25, 2);
+      roots.quadraticCurveTo(-w * 0.55, -w * 0.1, -w * 0.5, -w * 1.4);
+      roots.lineTo(w * 0.5, -w * 1.4);
+      roots.quadraticCurveTo(w * 0.6, -w * 0.1, w * 1.35, 2);
+      roots.closePath();
       g.fillStyle = BARK[1];
-      g.beginPath();
-      g.moveTo(-w * 1.25, 2);
-      g.quadraticCurveTo(-w * 0.55, -w * 0.1, -w * 0.5, -w * 1.4);
-      g.lineTo(w * 0.5, -w * 1.4);
-      g.quadraticCurveTo(w * 0.6, -w * 0.1, w * 1.35, 2);
-      g.closePath();
-      g.fill();
+      g.fill(roots);
+      woodShape.addPath(roots);
     }
     // Limbs: tapered and gently bowed, with a dark edge away from the sun, the body, and a lit
     // stripe toward it.
@@ -445,15 +449,19 @@ export class Tree {
           left.push(qx + nx * (w / 2 * k + w * o), qy + ny * (w / 2 * k + w * o));
           right.push(qx - nx * (w / 2 * k - w * o), qy - ny * (w / 2 * k - w * o));
         }
-        g.beginPath();
-        g.moveTo(left[0], left[1]);
-        for (let i = 2; i < left.length; i += 2) g.lineTo(left[i], left[i + 1]);
-        for (let i = right.length - 2; i >= 0; i -= 2) g.lineTo(right[i], right[i + 1]);
-        g.closePath();
-        g.fill();
-        g.beginPath();
-        g.arc((left[left.length - 2] + right[right.length - 2]) / 2, (left[left.length - 1] + right[right.length - 1]) / 2, (w1 / 2) * k, 0, Math.PI * 2);
-        g.fill();
+        const limb = new Path2D();
+        limb.moveTo(left[0], left[1]);
+        for (let i = 2; i < left.length; i += 2) limb.lineTo(left[i], left[i + 1]);
+        for (let i = right.length - 2; i >= 0; i -= 2) limb.lineTo(right[i], right[i + 1]);
+        limb.closePath();
+        const tip = new Path2D();
+        tip.arc((left[left.length - 2] + right[right.length - 2]) / 2, (left[left.length - 1] + right[right.length - 1]) / 2, (w1 / 2) * k, 0, Math.PI * 2);
+        g.fill(limb);
+        g.fill(tip);
+        if (pass === 0) {
+          woodShape.addPath(limb);
+          woodShape.addPath(tip);
+        }
       }
     }
     // The crown shades the top of the trunk.
@@ -462,10 +470,11 @@ export class Tree {
       const sh = g.createLinearGradient(0, ty, 0, ty + H * 0.22);
       sh.addColorStop(0, `rgba(6,26,12,${0.55 * fill})`);
       sh.addColorStop(1, "rgba(6,26,12,0)");
-      g.globalCompositeOperation = "source-atop";
+      g.save();
+      g.clip(woodShape, "nonzero");
       g.fillStyle = sh;
       g.fillRect(-H, ty - H * 0.4, H * 2, H * 0.62);
-      g.globalCompositeOperation = "source-over";
+      g.restore();
     }
     // Front masses from the bottom up, so the upper canopy casts its shade on the lower.
     front.sort((a, b) => b[0].y! - a[0].y!).forEach((m) => mass(m, true));
