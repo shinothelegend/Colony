@@ -111,8 +111,11 @@ export class Relayer {
       await new Promise((r) => setTimeout(r, 10_000));
       if (!this.env.autoCredit) continue;
       try {
-        const ledger = Number(this.db.prepare("SELECT v FROM meta WHERE k = 'ledger'").get()?.v ?? 0);
         if (indexer.lagLedgers > 0) continue;
+        // Caught up: every event up to the RPC's latest ledger is in the index, even when none came after
+        // the payment. (The last event's ledger alone would hold a credit until some later colony event.)
+        const lastEvent = Number(this.db.prepare("SELECT v FROM meta WHERE k = 'ledger'").get()?.v ?? 0);
+        const ledger = Math.max(lastEvent, indexer.latestLedger);
         const rows = this.db
           .prepare("SELECT * FROM external WHERE status = 'pending' AND ledger < ? ORDER BY ledger LIMIT 5")
           .all(ledger - 2) as { event_id: string; tx: string; member: number; asset: string; amount: string }[];
