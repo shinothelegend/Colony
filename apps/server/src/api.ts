@@ -264,14 +264,28 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
   }
 
   // ---- SSE: new events as they are indexed ----
+  // Each response ends after it carries new events, or after 20 s with none. The browser's EventSource reconnects
+  // by itself and sends Last-Event-ID, and the reply starts with anything newer, so nothing is lost in between.
+  // Short responses also get through proxies that hold an open stream back until it ends (a Cloudflare tunnel does).
   const clients = new Set<ServerResponse>();
+  const frame = (ev: IndexedEvent) => `id: ${ev.id}\ndata: ${toJson(ev)}\n\n`;
+  const latestId = () =>
+    (db.prepare("SELECT id FROM events WHERE name != 'sac_transfer' ORDER BY id DESC LIMIT 1").get() as { id: string } | undefined)?.id;
+  let pending: IndexedEvent[] = [];
   indexer.on("event", (ev: IndexedEvent) => {
     if (ev.name === "sac_transfer") return;
-    const msg = `data: ${toJson(ev)}\n\n`;
-    for (const c of clients) c.write(msg);
+    // Events of one ledger arrive together: send them in one response.
+    if (pending.push(ev) > 1) return;
+    setImmediate(() => {
+      const msg = pending.map(frame).join("");
+      pending = [];
+      for (const c of clients) c.end(msg);
+      clients.clear();
+    });
   });
   setInterval(() => {
-    for (const c of clients) c.write(`: ping\n\n`);
+    for (const c of clients) c.end(": idle\n\n");
+    clients.clear();
   }, 20_000);
 
   const server = createServer(async (req, res) => {
@@ -282,8 +296,22 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
     const url = new URL(req.url ?? "/", "http://x");
     try {
       if (req.method === "GET" && url.pathname === "/api/live") {
-        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
-        res.write(": connected\n\n");
+        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive" });
+        res.write("retry: 1000\n");
+        const since = req.headers["last-event-id"];
+        if (typeof since === "string" && since) {
+          const missed = db
+            .prepare("SELECT * FROM events WHERE id > ? AND name != 'sac_transfer' ORDER BY id LIMIT 200")
+            .all(since) as Parameters<typeof row>[0][];
+          if (missed.length) {
+            res.end(missed.map((r) => `id: ${r.id}\ndata: ${toJson(row(r))}\n\n`).join(""));
+            return;
+          }
+        } else {
+          // First connection: mark where this client starts, so its reconnects only replay what's newer.
+          const id = latestId();
+          if (id) res.write(`id: ${id}\n\n`);
+        }
         clients.add(res);
         req.on("close", () => clients.delete(res));
         return;
