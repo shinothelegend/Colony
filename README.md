@@ -68,9 +68,9 @@ deposit addresses without per-user contracts, and their users, who get passkey s
 
 | Live on testnet now | |
 |---|---|
-| Members | **5,019** (5,000 seeded and disclosed, 19 joined on their own) |
+| Members | **5,027**: 5,000 seeded by a script and disclosed, 27 created through the app's signup (most by us, testing and recording the demo) |
 | Contracts deployed | **1**, whatever the member count |
-| Salary streams opened | **41** |
+| Salary streams opened | **44** |
 | Fees to onboard a member | ~0.16 XLM, paid by the sponsor (batched seeding, deposit included) |
 | Contract tests | **58**, all passing (`cargo test -p colony`) |
 
@@ -331,7 +331,7 @@ Then set `COLONY_ID` and `COLONY_START_LEDGER` in `.env`. To allow passkeys on a
 
 ## What's real, and what isn't
 
-- **Seeded members.** 5,000 of the 5,019 members were onboarded by [`apps/server/src/seed.ts`](apps/server/src/seed.ts),
+- **Seeded members.** 5,000 of the 5,027 members were onboarded by [`apps/server/src/seed.ts`](apps/server/src/seed.ts),
   not by people. They are real on-chain members: each joined through `join_batch`, holds testnet XLM, and signs
   its own transfers, envelope payments and salary streams. Their sponsor is a separate account,
   [`GBKVCMEC…MIF3F`](https://stellar.expert/explorer/testnet/account/GBKVCMECQ43M5ETJ3I56ITLAWXKJCORLEQANFY2RBNUNQXOJN2OMIF3F),
