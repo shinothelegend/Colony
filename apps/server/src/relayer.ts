@@ -83,7 +83,12 @@ export class Relayer {
 
   /** One welcome deposit per member, from the operator's testnet XLM. */
   async faucet(memberId: string): Promise<RelayResult> {
-    const done = this.db.prepare("SELECT tx FROM faucet WHERE member = ?").get(Number(memberId));
+    const done =
+      this.db.prepare("SELECT tx FROM faucet WHERE member = ?").get(Number(memberId)) ??
+      // The event check also holds after the index was restored from an older snapshot.
+      this.db
+        .prepare("SELECT 1 FROM events WHERE name = 'deposited' AND m1 = ? AND json_extract(data, '$.from') = ?")
+        .get(memberId, this.env.operator.publicKey());
     if (done) throw new ColonyError("This member already received the welcome deposit", null);
     // Reserve first so concurrent requests can't both pay.
     this.db.prepare("INSERT INTO faucet (member, tx, ts) VALUES (?, 'pending', ?)").run(Number(memberId), Date.now());
@@ -109,48 +114,53 @@ export class Relayer {
   async creditLoop(indexer: Indexer) {
     for (;;) {
       await new Promise((r) => setTimeout(r, 10_000));
-      if (!this.env.autoCredit) continue;
-      try {
-        if (indexer.lagLedgers > 0) continue;
-        // Caught up: every event up to the RPC's latest ledger is in the index, even when none came after
-        // the payment. (The last event's ledger alone would hold a credit until some later colony event.)
-        const lastEvent = Number(this.db.prepare("SELECT v FROM meta WHERE k = 'ledger'").get()?.v ?? 0);
-        const ledger = Math.max(lastEvent, indexer.latestLedger);
-        const rows = this.db
-          .prepare("SELECT * FROM external WHERE status = 'pending' AND ledger < ? ORDER BY ledger LIMIT 5")
-          .all(ledger - 2) as { event_id: string; tx: string; member: number; asset: string; amount: string }[];
-        for (const r of rows) {
-          // A deposit_batch emits several SAC transfers per tx; tx_ref must be unique per credit.
-          const ref = fromHex(r.tx);
-          const sameTx = this.db.prepare("SELECT COUNT(*) AS n FROM external WHERE tx = ?").get(r.tx) as { n: number };
-          if (sameTx.n > 1) {
-            this.db.prepare("UPDATE external SET status = 'skipped' WHERE event_id = ?").run(r.event_id);
-            continue;
-          }
-          try {
-            const sent = await this.chain.invoke(this.env.operator, "credit_external", [
-              u64(r.member),
-              addr(r.asset),
-              i128(r.amount),
-              bytes(ref),
-            ]);
-            this.db.prepare("UPDATE external SET status = 'credited', credit_tx = ? WHERE event_id = ?").run(sent.hash, r.event_id);
-            console.log(`[credit] member ${r.member} +${r.amount} from ${r.tx.slice(0, 8)} -> ${sent.hash.slice(0, 8)}`);
-          } catch (e) {
-            const code = (e as ColonyError).code;
-            // AlreadyCredited, MemberNotFound, AssetNotSupported, Undercollateralized: don't retry.
-            if (code === 18 || code === 1 || code === 6 || code === 19) {
-              this.db
-                .prepare("UPDATE external SET status = ? WHERE event_id = ?")
-                .run(code === 18 ? "credited" : "skipped", r.event_id);
-            } else {
-              console.error("[credit]", (e as Error).message);
-            }
+      await this.creditPending(indexer);
+    }
+  }
+
+  /** One pass over the payments waiting for a credit. Safe to run twice: the contract takes each tx_ref once. */
+  async creditPending(indexer: Indexer) {
+    if (!this.env.autoCredit) return;
+    try {
+      if (indexer.lagLedgers > 0) return;
+      // Caught up: every event up to the RPC's latest ledger is in the index, even when none came after
+      // the payment. (The last event's ledger alone would hold a credit until some later colony event.)
+      const lastEvent = Number(this.db.prepare("SELECT v FROM meta WHERE k = 'ledger'").get()?.v ?? 0);
+      const ledger = Math.max(lastEvent, indexer.latestLedger);
+      const rows = this.db
+        .prepare("SELECT * FROM external WHERE status = 'pending' AND ledger < ? ORDER BY ledger LIMIT 5")
+        .all(ledger - 2) as { event_id: string; tx: string; member: number; asset: string; amount: string }[];
+      for (const r of rows) {
+        // A deposit_batch emits several SAC transfers per tx; tx_ref must be unique per credit.
+        const ref = fromHex(r.tx);
+        const sameTx = this.db.prepare("SELECT COUNT(*) AS n FROM external WHERE tx = ?").get(r.tx) as { n: number };
+        if (sameTx.n > 1) {
+          this.db.prepare("UPDATE external SET status = 'skipped' WHERE event_id = ?").run(r.event_id);
+          continue;
+        }
+        try {
+          const sent = await this.chain.invoke(this.env.operator, "credit_external", [
+            u64(r.member),
+            addr(r.asset),
+            i128(r.amount),
+            bytes(ref),
+          ]);
+          this.db.prepare("UPDATE external SET status = 'credited', credit_tx = ? WHERE event_id = ?").run(sent.hash, r.event_id);
+          console.log(`[credit] member ${r.member} +${r.amount} from ${r.tx.slice(0, 8)} -> ${sent.hash.slice(0, 8)}`);
+        } catch (e) {
+          const code = (e as ColonyError).code;
+          // AlreadyCredited, MemberNotFound, AssetNotSupported, Undercollateralized: don't retry.
+          if (code === 18 || code === 1 || code === 6 || code === 19) {
+            this.db
+              .prepare("UPDATE external SET status = ? WHERE event_id = ?")
+              .run(code === 18 ? "credited" : "skipped", r.event_id);
+          } else {
+            console.error("[credit]", (e as Error).message);
           }
         }
-      } catch (e) {
-        console.error("[credit loop]", (e as Error).message);
       }
+    } catch (e) {
+      console.error("[credit loop]", (e as Error).message);
     }
   }
 }

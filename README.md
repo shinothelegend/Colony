@@ -68,7 +68,7 @@ deposit addresses without per-user contracts, and their users, who get passkey s
 
 | Live on testnet now | |
 |---|---|
-| Members | **5,027**: 5,000 seeded by a script and disclosed, 27 created through the app's signup (most by us, testing and recording the demo) |
+| Members | **5,028**: 5,000 seeded by a script and disclosed, 28 created through the app's signup (most by us, testing and recording the demo) |
 | Contracts deployed | **1**, whatever the member count |
 | Salary streams opened | **44** |
 | Fees to onboard a member | ~0.16 XLM, paid by the sponsor (batched seeding, deposit included) |
@@ -317,7 +317,7 @@ stellar contract deploy --wasm target/wasm32v1-none/release/colony.wasm \
 ```
 
 Then set `COLONY_ID` and `COLONY_START_LEDGER` in `.env`. To allow passkeys on a public site:
-`npm run set-rp -- <hostname>`. Hosting (website on Vercel, server on Render): [docs/deploy.md](docs/deploy.md).
+`npm run set-rp -- <hostname>`. Hosting (website and server in one free Vercel project): [docs/deploy.md](docs/deploy.md).
 
 | Variable | Meaning |
 |---|---|
@@ -331,7 +331,7 @@ Then set `COLONY_ID` and `COLONY_START_LEDGER` in `.env`. To allow passkeys on a
 
 ## What's real, and what isn't
 
-- **Seeded members.** 5,000 of the 5,027 members were onboarded by [`apps/server/src/seed.ts`](apps/server/src/seed.ts),
+- **Seeded members.** 5,000 of the 5,028 members were onboarded by [`apps/server/src/seed.ts`](apps/server/src/seed.ts),
   not by people. They are real on-chain members: each joined through `join_batch`, holds testnet XLM, and signs
   its own transfers, envelope payments and salary streams. Their sponsor is a separate account,
   [`GBKVCMEC…MIF3F`](https://stellar.expert/explorer/testnet/account/GBKVCMECQ43M5ETJ3I56ITLAWXKJCORLEQANFY2RBNUNQXOJN2OMIF3F),

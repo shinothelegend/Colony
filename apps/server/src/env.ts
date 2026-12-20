@@ -20,6 +20,9 @@ export type Env = {
 /** Ledger the colony was deployed in; the indexer starts here. */
 export const DEPLOY_LEDGER = 6_298_079;
 
+/** Sponsor of the seeded members of the deployed colony (public key; powers the "Seeded" badge). */
+const SEEDER_PUBLIC = "GBKVCMECQ43M5ETJ3I56ITLAWXKJCORLEQANFY2RBNUNQXOJN2OMIF3F";
+
 export function loadEnv(): Env {
   const secret = process.env.COLONY_OPERATOR_SECRET;
   if (!secret) throw new Error("COLONY_OPERATOR_SECRET is required (see .env.example)");
@@ -38,7 +41,11 @@ export function loadEnv(): Env {
       .filter(Boolean)
       .map((s) => Keypair.fromSecret(s)),
     seederPublic:
-      process.env.COLONY_SEEDER_PUBLIC ?? (seederSecret ? Keypair.fromSecret(seederSecret).publicKey() : null),
+      process.env.COLONY_SEEDER_PUBLIC ?? (seederSecret
+        ? Keypair.fromSecret(seederSecret).publicKey()
+        : cfg.colonyId === TESTNET.colonyId
+          ? SEEDER_PUBLIC
+          : null),
     startLedger: Number(process.env.COLONY_START_LEDGER ?? DEPLOY_LEDGER),
     port: Number(process.env.PORT ?? 8787),
     dbPath: process.env.COLONY_DB ?? "colony.sqlite",

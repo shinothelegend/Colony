@@ -73,7 +73,11 @@ function cached<T>(key: string, ms: number, fn: () => Promise<T>): Promise<T> {
   return v;
 }
 
-export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
+/**
+ * The request handler. `onDemand` is for hosts that only run during requests (a Vercel function): each request
+ * first brings the index up to date, and /api/live answers at once instead of holding the connection open.
+ */
+export function createHandler(env: Env, db: Db, indexer: Indexer, relayer: Relayer, { onDemand = false } = {}) {
   const chain = relayer.chain;
   const seeder = env.seederPublic;
 
@@ -257,7 +261,12 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
       streamsIn: lists[1],
       streams,
       quota: { used: quota[0], perDay: quota[1] },
-      faucetUsed: Boolean(db.prepare("SELECT 1 FROM faucet WHERE member = ?").get(n)),
+      faucetUsed: Boolean(
+        db.prepare("SELECT 1 FROM faucet WHERE member = ?").get(n) ??
+          db
+            .prepare("SELECT 1 FROM events WHERE name = 'deposited' AND m1 = ? AND json_extract(data, '$.from') = ?")
+            .get(String(n), env.operator.publicKey()),
+      ),
       wards,
       activity,
     };
@@ -283,21 +292,30 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
       clients.clear();
     });
   });
-  setInterval(() => {
-    for (const c of clients) c.end(": idle\n\n");
-    clients.clear();
-  }, 20_000);
+  if (!onDemand) {
+    setInterval(() => {
+      for (const c of clients) c.end(": idle\n\n");
+      clients.clear();
+    }, 20_000);
+  }
 
-  const server = createServer(async (req, res) => {
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Headers", "content-type");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     if (req.method === "OPTIONS") return void res.writeHead(204).end();
     const url = new URL(req.url ?? "/", "http://x");
     try {
+      if (onDemand) {
+        // If the RPC hiccups or there's a lot to read, answer from what's indexed so far; later requests carry on.
+        await Promise.race([
+          indexer.catchUp(2_000).catch((e: Error) => console.error("[indexer]", e.message)),
+          new Promise((r) => setTimeout(r, 8_000).unref()),
+        ]);
+      }
       if (req.method === "GET" && url.pathname === "/api/live") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive" });
-        res.write("retry: 1000\n");
+        res.write(`retry: ${onDemand ? 5000 : 1000}\n`);
         const since = req.headers["last-event-id"];
         if (typeof since === "string" && since) {
           const missed = db
@@ -311,6 +329,10 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
           // First connection: mark where this client starts, so its reconnects only replay what's newer.
           const id = latestId();
           if (id) res.write(`id: ${id}\n\n`);
+        }
+        if (onDemand) {
+          res.end(": idle\n\n");
+          return;
         }
         clients.add(res);
         req.on("close", () => clients.delete(res));
@@ -334,7 +356,11 @@ export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
       console.error("[api]", (e as Error).stack);
       send(res, 500, { error: (e as Error).message });
     }
-  });
+  };
+}
+
+export function startApi(env: Env, db: Db, indexer: Indexer, relayer: Relayer) {
+  const server = createServer(createHandler(env, db, indexer, relayer));
   server.listen(env.port, () => console.log(`[api] http://localhost:${env.port}`));
   return server;
 }

@@ -1,4 +1,4 @@
-# Only the web app and the SDK it imports are needed to build the site. Never upload secrets or data.
+# Only the web app, the server and the SDK are needed to build the site. Never upload secrets or data.
 .env
 .env.*
 !.env.example

@@ -24,6 +24,8 @@ seed.log
 research_notes/
 reports/
 
-# go-live.ps1: logs and the pointer gist id
+# Local only
 logs/
 .colony-pointer
+.vercel/
+demo/

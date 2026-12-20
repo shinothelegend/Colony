@@ -95,7 +95,9 @@ export class Chain {
         try {
           return await this.invokeNow(kp, method, args, contractId);
         } catch (e) {
-          const failed = e instanceof ColonyError && e.code === null && /^transaction FAILED/.test(e.message);
+          // A send the RPC refused never ran either (another server instance used the same sequence number).
+          const failed =
+            e instanceof ColonyError && e.code === null && /^(transaction FAILED|send (ERROR|TRY_AGAIN_LATER))/.test(e.message);
           if (!failed || attempt >= 4) throw e;
           await new Promise((r) => setTimeout(r, 500 * attempt));
         }

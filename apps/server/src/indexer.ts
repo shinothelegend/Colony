@@ -28,15 +28,18 @@ function native(v: xdr.ScVal): unknown {
   }
 }
 
+type IndexerEnv = Pick<Env, "cfg" | "startLedger">;
+
 export class Indexer extends EventEmitter {
-  env: Env;
+  env: IndexerEnv;
   db: Db;
   server: rpc.Server;
   latestLedger = 0;
-  lagLedgers = 0;
+  /** Ledgers still to read; 0 = current. Counts as behind until the first read says otherwise. */
+  lagLedgers = 1;
   private stopped = false;
 
-  constructor(env: Env, db: Db) {
+  constructor(env: IndexerEnv, db: Db) {
     super();
     this.env = env;
     this.db = db;
@@ -62,9 +65,10 @@ export class Indexer extends EventEmitter {
     while (!this.stopped) {
       try {
         const n = await this.step();
-        if (n < PAGE) await new Promise((r) => setTimeout(r, POLL_MS));
+        if (n < PAGE && this.lagLedgers === 0) await new Promise((r) => setTimeout(r, POLL_MS));
       } catch (e) {
         console.error("[indexer]", (e as Error).message);
+        await this.skipLostHistory();
         await new Promise((r) => setTimeout(r, POLL_MS * 3));
       }
     }
@@ -72,6 +76,38 @@ export class Indexer extends EventEmitter {
 
   stop() {
     this.stopped = true;
+  }
+
+  private syncing: Promise<void> | null = null;
+  private syncedAt = 0;
+
+  /** Reads everything up to the latest ledger, then returns. For hosts that only run during requests. */
+  catchUp(maxAgeMs = 0): Promise<void> {
+    if (Date.now() - this.syncedAt < maxAgeMs) return Promise.resolve();
+    this.syncing ??= (async () => {
+      try {
+        for (let skipped = false; ; ) {
+          try {
+            await this.step();
+          } catch (e) {
+            if (skipped || !(await this.skipLostHistory())) throw e;
+            skipped = true;
+            continue;
+          }
+          if (this.lagLedgers === 0) break;
+        }
+        this.syncedAt = Date.now();
+      } finally {
+        this.syncing = null;
+      }
+    })();
+    return this.syncing;
+  }
+
+  /** The ledger the saved cursor has reached. */
+  private position(): number {
+    const cursor = getMeta(this.db, "cursor");
+    return cursor ? Number(BigInt(cursor.split("-")[0]) >> 32n) : this.env.startLedger;
   }
 
   /**
@@ -94,12 +130,32 @@ export class Indexer extends EventEmitter {
     }
   }
 
+  /**
+   * When the saved position is older than the RPC's history (the server was off for more than about seven days),
+   * every fetch fails. Continue from the oldest ledger the RPC still has. Events in the gap are missing from the
+   * feed; balances and members are unaffected, because the API reads those from the contract.
+   */
+  private async skipLostHistory(): Promise<boolean> {
+    try {
+      const oldest = Number((await this.server.getHealth() as { oldestLedger?: number }).oldestLedger ?? 0);
+      const at = this.position();
+      if (!oldest || at >= oldest) return false;
+      console.error(`[indexer] ledgers ${at}..${oldest} are no longer on the RPC; continuing from ${oldest + 1}`);
+      this.db.prepare("DELETE FROM meta WHERE k = 'cursor'").run();
+      this.resumeFrom = oldest + 1;
+      return true;
+    } catch {
+      return false; // the RPC itself is down; the next round tries again
+    }
+  }
+  private resumeFrom = 0;
+
   /** Fetches and stores one page. Returns how many events it got. */
   async step(): Promise<number> {
     const cursor = getMeta(this.db, "cursor");
     const req = cursor
       ? { cursor, filters: this.filters(), limit: PAGE }
-      : { startLedger: this.env.startLedger, filters: this.filters(), limit: PAGE };
+      : { startLedger: this.resumeFrom || this.env.startLedger, filters: this.filters(), limit: PAGE };
     const res = await this.server.getEvents(req as rpc.Api.GetEventsRequest);
     this.latestLedger = res.latestLedger;
     const fresh: IndexedEvent[] = [];
@@ -126,8 +182,9 @@ export class Indexer extends EventEmitter {
       this.db.exec("ROLLBACK");
       throw err;
     }
-    const lastLedger = Number(getMeta(this.db, "ledger") ?? this.env.startLedger);
-    this.lagLedgers = res.events.length === PAGE ? Math.max(0, res.latestLedger - lastLedger) : 0;
+    // The RPC scans a limited span of ledgers per call, so a short page alone doesn't mean we're current.
+    const behind = res.latestLedger - this.position();
+    this.lagLedgers = behind > 1 ? behind : 0;
     for (const ev of fresh) this.emit("event", ev);
     return res.events.length;
   }
@@ -225,6 +282,12 @@ export class Indexer extends EventEmitter {
         this.db
           .prepare("UPDATE external SET status = 'skipped' WHERE tx = ? AND member = ? AND status = 'pending'")
           .run(ev.tx, Number(ev.m1));
+        break;
+      case "external_credited":
+        // Credited by any server instance: the event names the payment it covers.
+        this.db
+          .prepare("UPDATE external SET status = 'credited', credit_tx = ? WHERE tx = ? AND member = ? AND status = 'pending'")
+          .run(ev.tx, s(d.tx_ref), Number(ev.m1));
         break;
     }
   }

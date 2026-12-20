@@ -1,0 +1,28 @@
+# Testnet RPC forgets events after about seven days, and reading a day of them takes a while. Every hour, bring the index snapshot up to date and publish it as
+# a release file, which a new server instance starts from (apps/server/src/snapshot.ts). Uses no secrets of ours.
+name: Refresh index snapshot
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: snapshot
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --omit=dev --workspace @colony/server --workspace @colony/sdk
+      - run: node apps/server/src/refresh-snapshot.ts colony.sqlite.gz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view index-snapshot >/dev/null 2>&1 || gh release create index-snapshot --prerelease \
+            --title "Index snapshot" --notes "The server's event index, refreshed hourly. Public chain data only."
+          gh release upload index-snapshot colony.sqlite.gz --clobber
