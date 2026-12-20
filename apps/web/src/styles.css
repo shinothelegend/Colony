@@ -213,7 +213,7 @@ label.field { display: grid; gap: 6px; font-size: 14px; font-weight: 600; color:
 
 .error-box { padding: 12px 14px 12px 40px; border-radius: var(--r-ctl); background: #eef5cf; color: #3b4d0e; font-size: 14px; border: 1px solid rgba(91, 110, 20, 0.25); position: relative; }
 .error-box::before { content: "!"; position: absolute; left: 12px; top: 11px; width: 18px; height: 18px; border-radius: 50%; background: #5b6e14; color: #f8fcf5; font-weight: 700; font-size: 12px; display: grid; place-items: center; }
-.ok-box { padding: 12px 14px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--moss) 12%, transparent); color: var(--moss); font-size: 14px; }
+.ok-box { padding: 12px 14px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--moss) 12%, #f7fbef); color: var(--moss); font-size: 14px; }
 
 .skeleton { background: linear-gradient(90deg, var(--sage) 0%, var(--dew) 50%, var(--sage) 100%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; border-radius: 8px; color: transparent !important; }
 @keyframes shimmer { to { background-position: -200% 0; } }
