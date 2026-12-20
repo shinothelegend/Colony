@@ -12,6 +12,7 @@ Signing up deploys nothing, needs no seed phrase, and costs the customer no fees
 </p>
 
 <p align="center">
+  <a href="https://colony-tan.vercel.app"><b>🌳 Open the live app</b></a> ·
   <a href="https://youtu.be/O6xQ-elXm8w"><b>▶ Demo video</b></a> ·
   <a href="#simple">Simple</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -26,6 +27,8 @@ Signing up deploys nothing, needs no seed phrase, and costs the customer no fees
 Built for **Stellar Hacks: Full Orbit**. It answers the "one contract, a million deposit addresses" prompt and takes
 it further: not only deposit addresses, but the whole account product (balances, budgets, salaries, family accounts,
 sponsored fees, passkey sign-in) on that one contract.
+
+**🌳 [Try it live](https://colony-tan.vercel.app)** on testnet: join with a passkey, or a demo key if your device has none. Free, nothing to install.
 
 **▶ [Watch the 6-minute demo](https://youtu.be/O6xQ-elXm8w)**, recorded live on testnet: a passkey signup, a send, an
 envelope cap enforced on-chain, a payment to a `W…` address from outside, a salary stream, and the hive.
@@ -68,9 +71,9 @@ deposit addresses without per-user contracts, and their users, who get passkey s
 
 | Live on testnet now | |
 |---|---|
-| Members | **5,028**: 5,000 seeded by a script and disclosed, 28 created through the app's signup (most by us, testing and recording the demo) |
+| Members | **5,030**: 5,000 seeded by a script and disclosed, 30 created through the app's signup (most by us, testing and recording the demo) |
 | Contracts deployed | **1**, whatever the member count |
-| Salary streams opened | **44** |
+| Salary streams opened | **45** |
 | Fees to onboard a member | ~0.16 XLM, paid by the sponsor (batched seeding, deposit included) |
 | Contract tests | **58**, all passing (`cargo test -p colony`) |
 
@@ -331,7 +334,7 @@ Then set `COLONY_ID` and `COLONY_START_LEDGER` in `.env`. To allow passkeys on a
 
 ## What's real, and what isn't
 
-- **Seeded members.** 5,000 of the 5,028 members were onboarded by [`apps/server/src/seed.ts`](apps/server/src/seed.ts),
+- **Seeded members.** 5,000 of the 5,030 members were onboarded by [`apps/server/src/seed.ts`](apps/server/src/seed.ts),
   not by people. They are real on-chain members: each joined through `join_batch`, holds testnet XLM, and signs
   its own transfers, envelope payments and salary streams. Their sponsor is a separate account,
   [`GBKVCMEC…MIF3F`](https://stellar.expert/explorer/testnet/account/GBKVCMECQ43M5ETJ3I56ITLAWXKJCORLEQANFY2RBNUNQXOJN2OMIF3F),
