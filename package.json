@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:vercel": "node scripts/build-vercel.mjs",
     "server": "node --env-file-if-exists=.env apps/server/src/main.ts",
     "seed": "node --env-file-if-exists=.env apps/server/src/seed.ts",
     "set-rp": "node --env-file-if-exists=.env apps/server/src/set-rp.ts",

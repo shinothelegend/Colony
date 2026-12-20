@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:vercel": "node ../../scripts/build-vercel.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
