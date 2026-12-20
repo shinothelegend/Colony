@@ -90,7 +90,6 @@ button, input, select { font: inherit; color: inherit; }
 .nav.over-hero .nav-links a:hover { background: rgba(248, 252, 245, 0.6); color: var(--ink); }
 .nav.over-hero .nav-ind { background: var(--ink); }
 .nav.over-hero .nav-links a.active { color: var(--mist); }
-.logo-leaf { transform-box: fill-box; transform-origin: 50% 100%; animation: leaf-sway 4.5s ease-in-out infinite; }
 @keyframes leaf-sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
 .legend-mini { display: inline-flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; font-size: 13px; color: var(--ink-3); }
 .legend-mini i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-left: 6px; }

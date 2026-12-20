@@ -145,19 +145,7 @@ export function Money({ stroops, unit = "XLM", size = 48 }: { stroops: string | 
 }
 
 export function Logo({ size = 28 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="logo">
-      <defs>
-        <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2f8c55" />
-          <stop offset="1" stopColor="#0e3b24" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#logo-g)" />
-      <path d="M16 6l8.66 5v10L16 26l-8.66-5V11z" fill="none" stroke="#d6f09c" strokeWidth="2.2" strokeLinejoin="round" />
-      <path className="logo-leaf" d="M16 21c0-4 1-6.6 4.4-8.4-.4 3.6-1.8 6.4-4.4 8.4zm0 0c-.2-2.6-1.2-4.4-3.6-5.4.2 2.4 1.4 4.2 3.6 5.4z" fill="#8ccb5e" />
-    </svg>
-  );
+  return <img src="/logo.svg" width={size} height={size} alt="" aria-hidden className="logo" />;
 }
 
 export function Shell({ children }: { children: ReactNode }) {

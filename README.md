@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.png" alt="Colony logo: a tree whose leaves are hive cells" width="140"></p>
+
 <h1 align="center">Colony</h1>
 
 <p align="center"><b>A neobank core in one Soroban contract.</b><br>
